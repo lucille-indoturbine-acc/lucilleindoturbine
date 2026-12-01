@@ -363,7 +363,8 @@ export default function GanttPrint({
         return (
           <section key={n} className="print-sheet-a4 print-sheet-landscape gantt-sheet">
             <header className="gantt-head">
-              <div className="min-w-0">
+              <div className="gantt-masthead min-w-0">
+                <img className="gantt-logo" src="/indoturbine-logo-print.png" alt="Indoturbine" />
                 {/* The name alone: the "Schedule · Whole plan · …" line under it
                     went on 8 Oct 2026, asked for. */}
                 <h1 className="gantt-title">{project.name}</h1>

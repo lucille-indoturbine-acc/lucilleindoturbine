@@ -1520,6 +1520,19 @@ a:active {
   font-size: 11px;
   color: var(--rpt-muted);
 }
+/* Logo then title, top left. 44px fits inside SHEET.header (58 less the 8px
+   padding and 2px rule), so the head keeps its height and no sheet re-cuts. */
+.gantt-masthead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.gantt-logo {
+  display: block;
+  flex-shrink: 0;
+  height: 44px;
+  width: auto;
+}
 .gantt-parties {
   flex-shrink: 0;
   margin: 0;

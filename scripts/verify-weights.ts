@@ -11,6 +11,7 @@
  * Run: node --import ./scripts/ts-resolve.mjs scripts/verify-weights.ts
  */
 import {
+  bobotWrites,
   checkBudgetEdit,
   computeContractValue,
   deriveWeights,
@@ -205,6 +206,17 @@ check(
   tryBudget(inherited, 'H2', 350) != null,
   String(tryBudget(inherited, 'H2', 350))
 );
+
+// A budget of IDR 1 beside 143 billion weighs ~7e-10. Stored at 0, it must
+// still be written, or the weight gate holds every figure (1 Dec 2026, WPP 4.2).
+{
+  const tiny = [
+    node({ id: 'A', parentId: null, order: 0, isLeaf: true, price: 143_132_188_099, bobot: 100 }),
+    node({ id: 'B', parentId: null, order: 1, isLeaf: true, price: 1, bobot: 0 }),
+  ];
+  const w = bobotWrites(tiny, deriveWeights(tiny, 143_132_188_100)).find((x) => x.id === 'B');
+  check('a tiny weight over a stored 0 is written', (w?.bobot ?? 0) > 0, JSON.stringify(w));
+}
 
 console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

@@ -274,8 +274,12 @@ export function ensureSchema(dbPath: string): string[] {
  *
  * 2 — weights over the PROJECT budget (the work packages added up), not over
  * the contract value (24 Sep 2026, same day).
+ *
+ * 3 — a tiny weight is written, not skipped as "the same as 0" (1 Dec 2026,
+ * `bobotWrites`). Re-run so a deployed row budgeted at IDR 1 stops holding
+ * every figure.
  */
-const WEIGHT_RULE = 2;
+const WEIGHT_RULE = 3;
 
 /**
  * Bring the stored weights of every UNLOCKED project in line with the current

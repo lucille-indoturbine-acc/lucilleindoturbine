@@ -320,9 +320,12 @@ export function bobotWrites(
   const out: Array<{ id: string; bobot: number | null }> = [];
   for (const n of nodes) {
     const next = n.isLeaf ? (result.bobotOf.get(n.id) ?? null) : null;
-    const same =
-      (n.bobot == null && next == null) ||
-      (n.bobot != null && next != null && Math.abs(n.bobot - next) < 1e-9);
+    // EXACT, never within an epsilon (1 Dec 2026). A budget of IDR 1 on a
+    // 143-billion project weighs 7e-10; "within 1e-9 of the stored 0" left it
+    // at 0 for good, and the weight gate held every figure on a project whose
+    // Weights screen read 25 of 25 budgeted. Same inputs, same floats, so
+    // exact comparison causes no churn.
+    const same = (n.bobot ?? null) === next;
     if (!same) out.push({ id: n.id, bobot: next });
   }
   return out;

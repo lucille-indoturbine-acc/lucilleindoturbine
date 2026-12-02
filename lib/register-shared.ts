@@ -405,6 +405,21 @@ export interface EngineeringBridge {
   documents: number;
 }
 
+/**
+ * Data Overall ↔ Document Control (2 Dec 2026): an engineering activity can
+ * take its percent from one EDL group. The link is `wbs_nodes.linked_category_id`;
+ * the activity's own method is left alone, so unlinking gives back exactly what
+ * was typed. Both screens read these three lists, so they show the same link.
+ */
+export interface ActivityLinks {
+  /** By leaf id: the group it follows. */
+  links: Record<string, { categoryId: string; label: string; documents: number }>;
+  /** Every EDL group, with the activity it reports in, if any. */
+  groups: { id: string; label: string; documents: number; leafId: string | null }[];
+  /** Every engineering activity, with the group it follows, if any. */
+  activities: { id: string; code: string; name: string; categoryId: string | null }[];
+}
+
 export interface DisciplineLink {
   nodeId: string;
   name: string;

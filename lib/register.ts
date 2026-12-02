@@ -35,7 +35,7 @@ import {
   type DocumentCard, type LogEvent, type Obstacle,
   type ObstacleKind, type RegisterNode, type RegisterSummary, type StageReach,
   type LinkStage, type Trend, type WeekPoint, type DisciplineLink,
-  type EngineeringBridge, type Movement, type WeekMovement, type RegisterSource,
+  type EngineeringBridge, type Movement, type WeekMovement, type RegisterSource, type ActivityLinks,
 } from './register-shared';
 import { kindOf, type ExistingNode, type OutlineNode } from './builder-model';
 import { deriveInitial } from './initial';
@@ -1174,6 +1174,78 @@ export function getEngineeringBridge(projectId: string, week?: number): Engineer
     disciplines: links.length,
     linked,
     documents: loaded.documents.length,
+  };
+}
+
+/* ------------------------------------- Data Overall reads Document Control */
+
+/** Every category's documents, its sub-groups' included. */
+function subtreeDocsOf(loaded: Loaded, categoryId: string): DocumentRow[] {
+  const out = (loaded.docsByCategory.get(categoryId) ?? []).slice();
+  for (const c of loaded.categories) if (c.parentId === categoryId) out.push(...subtreeDocsOf(loaded, c.id));
+  return out;
+}
+
+/**
+ * The EDL group's percent at the end of every project week, the same
+ * `percentOf` Document Control prints. Past weeks are counted from the dates,
+ * so a linked activity's history is the register's, not what was typed.
+ */
+export function registerActualByWeek(projectId: string, categoryIds: string[]): Map<string, Map<number, number>> {
+  const out = new Map<string, Map<number, number>>();
+  if (categoryIds.length === 0) return out;
+  const loaded = loadRegister(projectId, 'edl');
+  for (const id of categoryIds) {
+    const byWeek = new Map<number, number>();
+    const docs = loaded ? subtreeDocsOf(loaded, id) : [];
+    for (const w of loaded?.weeks ?? []) byWeek.set(w.weekNo, loaded ? percentOf(docs, loaded, w.weekNo) : 0);
+    out.set(id, byWeek);
+  }
+  return out;
+}
+
+/** The links between engineering activities and EDL groups, for both screens. */
+export function getActivityLinks(projectId: string): ActivityLinks {
+  const categories = db.select().from(schema.docCategories)
+    .where(and(eq(schema.docCategories.projectId, projectId), eq(schema.docCategories.register, 'edl')))
+    .all().sort((a, b) => a.order - b.order);
+  const documents = db.select({ categoryId: schema.documents.categoryId }).from(schema.documents)
+    .where(and(eq(schema.documents.projectId, projectId), eq(schema.documents.register, 'edl'))).all();
+  const own = new Map<string, number>();
+  for (const d of documents) own.set(d.categoryId, (own.get(d.categoryId) ?? 0) + 1);
+  const count = (id: string): number =>
+    (own.get(id) ?? 0) + categories.filter((c) => c.parentId === id).reduce((a, c) => a + count(c.id), 0);
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const labelOf = (c: CategoryRow) => {
+    const parent = c.parentId ? byId.get(c.parentId) : undefined;
+    return parent ? `${parent.name} · ${c.name}` : c.name;
+  };
+
+  const leaves = db.select().from(schema.wbsNodes)
+    .where(and(eq(schema.wbsNodes.projectId, projectId), eq(schema.wbsNodes.isLeaf, true)))
+    .all().sort((a, b) => a.order - b.order);
+  const linkedBy = new Map<string, string>();
+  const links: ActivityLinks['links'] = {};
+  for (const l of leaves) {
+    const c = l.linkedCategoryId ? byId.get(l.linkedCategoryId) : undefined;
+    if (!c) continue;
+    linkedBy.set(c.id, l.id);
+    links[l.id] = { categoryId: c.id, label: labelOf(c), documents: count(c.id) };
+  }
+
+  // Parents before their sub-groups, so the picker reads as the register does.
+  const ordered: CategoryRow[] = [];
+  const walk = (parentId: string | null) => {
+    for (const c of categories) if (c.parentId === parentId) { ordered.push(c); walk(c.id); }
+  };
+  walk(null);
+
+  return {
+    links,
+    groups: ordered.map((c) => ({ id: c.id, label: labelOf(c), documents: count(c.id), leafId: linkedBy.get(c.id) ?? null })),
+    activities: leaves
+      .filter((l) => l.workKind === 'engineering' || links[l.id])
+      .map((l) => ({ id: l.id, code: l.wbsCode, name: l.deskripsi, categoryId: links[l.id]?.categoryId ?? null })),
   };
 }
 

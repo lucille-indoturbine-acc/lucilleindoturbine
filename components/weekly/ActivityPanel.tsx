@@ -26,6 +26,8 @@ import { cn } from '@/lib/utils';
 import ProgressEntry, { deriveShape, type EntryShape } from './ProgressEntry';
 import WeekLog, { forgetLeafLog } from './WeekLog';
 import ForecastBlock from './ForecastBlock';
+import DocControlLinkCard from './DocControlLinkCard';
+import type { ActivityLinks } from '@/lib/register-shared';
 import type { ForecastLeafView } from '@/lib/forecast-view';
 import { formatMoney } from '@/lib/currency';
 
@@ -132,6 +134,7 @@ export default function ActivityPanel({
   currency,
   forecast = null,
   planReady = false,
+  docLinks = null,
   onClose,
   onSaved,
 }: {
@@ -152,6 +155,8 @@ export default function ActivityPanel({
   forecast?: ForecastLeafView | null;
   /** Whether plan figures may show: the weight gate (lib/weight-gate.ts) is open. */
   planReady?: boolean;
+  /** Engineering ↔ Document Control links; null where the page has none. */
+  docLinks?: ActivityLinks | null;
   onClose: () => void;
   onSaved: (id: string, pct: number) => void;
 }) {
@@ -172,6 +177,7 @@ export default function ActivityPanel({
         currency={currency}
         forecast={forecast}
         planReady={planReady}
+        docLinks={docLinks}
         onClose={onClose}
         onSaved={onSaved}
       />
@@ -196,6 +202,7 @@ function PanelBody({
   currency,
   forecast = null,
   planReady = false,
+  docLinks = null,
   onClose,
   onSaved,
 }: {
@@ -210,6 +217,7 @@ function PanelBody({
   forecast?: ForecastLeafView | null;
   /** Whether plan figures may show: the weight gate (lib/weight-gate.ts) is open. */
   planReady?: boolean;
+  docLinks?: ActivityLinks | null;
   onClose: () => void;
   onSaved: (id: string, pct: number) => void;
 }) {
@@ -228,6 +236,12 @@ function PanelBody({
    * restated into them, never raised); the panel's one Save writes it.
    */
   const answered = Boolean(node.workKind);
+  /**
+   * Following Document Control, the figure is the group's and nothing here can
+   * change it: the stages, the typed percent, the week log and Save step aside.
+   */
+  const following = Boolean(docLinks?.links[node.id]);
+  const offerLink = Boolean(docLinks) && (node.workKind === 'engineering' || following);
   const [partOverride, setPartOverride] = useState<{
     part: string;
     shape: Shape;
@@ -658,6 +672,20 @@ function PanelBody({
                   </Link>
                 )}
               </div>
+              {offerLink && docLinks && (
+                <DocControlLinkCard leafId={node.id} week={week} projectId={projectId} links={docLinks} />
+              )}
+              {following ? (
+                <div className="border-t border-border/60 pt-3 text-center">
+                  <p className="text-[40px] font-semibold leading-tight tabular-nums tracking-tight text-chart-1">
+                    {node.actualPct.toFixed(1)}%
+                  </p>
+                  <p className="mt-1 text-[12.5px] text-muted-foreground">
+                    Counted from the documents in Document Control, week {week}.
+                  </p>
+                </div>
+              ) : (
+              <>
               {askingPart ? (
                 <div ref={partRef} className="mb-4">
                   <DisciplineTiles chosen={pickingPart ? ownPart : null} onPick={applyPart} warn={partWarn} />
@@ -788,6 +816,8 @@ function PanelBody({
                   +
                 </BareStep>
               </div>
+              </>
+              )}
             </div>
   
             <FinishNotice node={node} />
@@ -806,14 +836,16 @@ function PanelBody({
             {/* Keyed on what the SERVER says the row is measured by, not on the
                 optimistic override: the log is re-read when a new way of counting
                 has actually been written, not while the write is still in flight. */}
-            <WeekLog
-              key={`${node.id}:${node.workKind ?? ''}:${node.method ?? ''}`}
-              node={effectiveNode}
-              week={week}
-              projectId={projectId}
-              onFocusHeadline={focusHeadline}
-              onOpenWeekChanged={(p) => onSaved(node.id, p)}
-            />
+            {!following && (
+              <WeekLog
+                key={`${node.id}:${node.workKind ?? ''}:${node.method ?? ''}`}
+                node={effectiveNode}
+                week={week}
+                projectId={projectId}
+                onFocusHeadline={focusHeadline}
+                onOpenWeekChanged={(p) => onSaved(node.id, p)}
+              />
+            )}
   
             <FactTiles
               node={node}
@@ -829,16 +861,18 @@ function PanelBody({
             )}
           </div>
   
-          <div className="flex gap-2 border-t border-border bg-card px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
-            <m.button
-              {...pressMotion}
-              onClick={footerSave}
-              disabled={saving}
-              className="btn-primary min-h-12 flex-1 rounded-xl px-3 text-sm font-medium disabled:opacity-40"
-            >
-              {saved ? 'Saved' : saving ? 'Saving…' : 'Save'}
-            </m.button>
-          </div>
+          {!following && (
+            <div className="flex gap-2 border-t border-border bg-card px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+              <m.button
+                {...pressMotion}
+                onClick={footerSave}
+                disabled={saving}
+                className="btn-primary min-h-12 flex-1 rounded-xl px-3 text-sm font-medium disabled:opacity-40"
+              >
+                {saved ? 'Saved' : saving ? 'Saving…' : 'Save'}
+              </m.button>
+            </div>
+          )}
         </m.div>
       </div>
     </div>

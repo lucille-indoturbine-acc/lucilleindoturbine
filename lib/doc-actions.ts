@@ -88,6 +88,10 @@ function refreshRegister() {
   // into the static shell (see lib/sqlite.ts), so nothing here carries a cache
   // tag to expire — the route itself is what has to be rebuilt.
   revalidatePath('/dokumen', 'layout');
+  // Engineering in Data Overall can follow a group here, so every weekly
+  // figure and the dashboard read these documents too.
+  revalidatePath('/weekly', 'layout');
+  revalidatePath('/');
 }
 
 /* ------------------------------------------------------------ one stage */
@@ -620,7 +624,12 @@ export async function deleteCategory(input: {
       .where(eq(schema.docCategories.parentId, category.id)).all();
     if (children.length > 0) throw new Error('Delete the groups inside it first');
 
-    db.delete(schema.docCategories).where(eq(schema.docCategories.id, category.id)).run();
+    db.transaction((tx) => {
+      // An activity following this group goes back to what was typed for it.
+      tx.update(schema.wbsNodes).set({ linkedCategoryId: null })
+        .where(eq(schema.wbsNodes.linkedCategoryId, category.id)).run();
+      tx.delete(schema.docCategories).where(eq(schema.docCategories.id, category.id)).run();
+    });
     refreshRegister();
     return { ok: true, changed: 1 };
   } catch (err) {
@@ -661,7 +670,7 @@ export async function editSavedHeadings(input: {
       }
       if (ids.length > 0) {
         tx.update(schema.wbsNodes)
-          .set({ progressMethod: 'lumpsum', linkedCategoryId: null, linkedStage: null })
+          .set({ linkedCategoryId: null, linkedStage: null })
           .where(inArray(schema.wbsNodes.linkedCategoryId, ids)).run();
         tx.delete(schema.documents).where(inArray(schema.documents.categoryId, ids)).run();
         tx.delete(schema.docCategories).where(inArray(schema.docCategories.id, ids)).run();
@@ -765,64 +774,45 @@ export async function deleteDocument(input: {
   }
 }
 
-/* ----------------------------------------------------- linking to the WBS */
-
-export interface LinkInput {
-  projectId: string;
-  /** The discipline branch — `Detail Engineering › Electrical`. */
-  nodeId: string;
-  categoryId: string;
-  on: boolean;
-}
+/* -------------------------------------- Data Overall reads Document Control */
 
 /**
- * Point a discipline's engineering leaves at the register, or take them back.
+ * Make an engineering activity follow one EDL group, or stop it (2 Dec 2026).
  *
- * Nothing is copied. The leaf's method becomes `linked` and it names the
- * category it reads; the percentage is worked out when it is asked for. So the
- * switch is reversible at no cost — turning it off restores exactly the figures
- * that were there before, because they were never overwritten. That matters
- * here more than anywhere: this register is thirty weeks older than the report
- * it would feed, so the switch is off until a register of the same vintage
- * arrives.
+ * Only `linked_category_id` is written. The activity's own method and every
+ * figure typed against it stay where they are, so unlinking gives back exactly
+ * what was there; the register's figure is worked out when it is read
+ * (`lib/dashboard-db.ts`). One group reports in one activity.
  */
-export async function setDisciplineLink(input: LinkInput): Promise<ActionResult> {
+export async function setActivityLink(input: {
+  projectId: string; leafId: string; categoryId: string | null;
+}): Promise<ActionResult> {
   await beforeWrite();
   try {
-    const leaves = db.select().from(schema.wbsNodes)
-      .where(and(eq(schema.wbsNodes.parentId, input.nodeId), eq(schema.wbsNodes.isLeaf, true)))
-      .all();
-    if (leaves.length === 0) throw new Error('This discipline has no engineering leaves');
+    const leaf = db.select().from(schema.wbsNodes)
+      .where(and(eq(schema.wbsNodes.id, input.leafId), eq(schema.wbsNodes.projectId, input.projectId)))
+      .all()[0];
+    if (!leaf || !leaf.isLeaf) throw new Error('Activity not found');
 
-    const category = db.select().from(schema.docCategories)
-      .where(and(
-        eq(schema.docCategories.id, input.categoryId),
-        eq(schema.docCategories.projectId, input.projectId),
-      )).all()[0];
-    if (!category) throw new Error('Register category not found');
+    if (input.categoryId !== null) {
+      if (leaf.workKind !== 'engineering') throw new Error('Only engineering activities can follow Document Control');
+      const category = db.select().from(schema.docCategories)
+        .where(and(
+          eq(schema.docCategories.id, input.categoryId),
+          eq(schema.docCategories.projectId, input.projectId),
+          eq(schema.docCategories.register, 'edl'),
+        )).all()[0];
+      if (!category) throw new Error('Document Control group not found');
+      const taken = db.select().from(schema.wbsNodes)
+        .where(and(eq(schema.wbsNodes.projectId, input.projectId), eq(schema.wbsNodes.linkedCategoryId, category.id)))
+        .all().find((n) => n.id !== leaf.id);
+      if (taken) throw new Error(`${category.name} already reports in ${taken.deskripsi}`);
+    }
 
-    let changed = 0;
-    db.transaction((tx) => {
-      for (const leaf of leaves) {
-        const stage = leaf.deskripsi.trim().toUpperCase().replace('-', '_') as DocStage;
-        if (!(STAGE_ORDER as DocStage[]).includes(stage)) continue;
-
-        tx.update(schema.wbsNodes)
-          .set(input.on
-            ? { progressMethod: 'linked', linkedCategoryId: category.id, linkedStage: stage }
-            // Back to how the workbook measured it. The stored weekly figures
-            // were never touched, so they are still exactly what they were.
-            : { progressMethod: 'lumpsum', linkedCategoryId: null, linkedStage: null })
-          .where(eq(schema.wbsNodes.id, leaf.id))
-          .run();
-        changed += 1;
-      }
-    });
-
+    db.update(schema.wbsNodes).set({ linkedCategoryId: input.categoryId })
+      .where(eq(schema.wbsNodes.id, leaf.id)).run();
     refreshRegister();
-    // The weekly report reads these leaves too.
-    revalidatePath('/weekly', 'layout');
-    return { ok: true, changed };
+    return { ok: true, changed: 1 };
   } catch (err) {
     return fail(err);
   }

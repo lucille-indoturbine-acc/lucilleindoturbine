@@ -6,7 +6,7 @@ import { RegisterSetup } from '@/components/dokumen/RegisterSetup';
 import { RegisterWorkbench } from '@/components/dokumen/RegisterWorkbench';
 import {
   getNumbering, getObstacles, getRegisterCards, getRegisterParties, getRegisterShape, getRegisterSummary, getRegisterTree, getRegisterSettings, getNextLetterNumbers,
-  getRegisterSources, getRegisterExisting,
+  getRegisterSources, getRegisterExisting, getActivityLinks,
 } from '@/lib/register';
 import { isAddedStage } from '@/lib/register-shared';
 import { getActiveProjectId } from '@/lib/projects';
@@ -64,6 +64,7 @@ async function EdlDataPageBody({ params }: { params: Promise<{ week: string }> }
     <RegisterWorkbench
       projectId={projectId}
       register="edl"
+      links={getActivityLinks(projectId)}
       tree={getRegisterTree(projectId, 'edl', week)}
       cards={getRegisterCards(projectId, 'edl', week)}
       totalDocuments={summary.documents}

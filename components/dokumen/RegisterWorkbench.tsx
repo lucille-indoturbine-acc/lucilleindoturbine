@@ -3,9 +3,11 @@
 import { startTransition, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import dynamic from 'next/dynamic';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, FilePlus2, FolderPlus, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, FilePlus2, FolderPlus, Link2, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import Link from 'next/link';
 
-import { addCategory, addDocument, deleteCategory, renameCategory } from '@/lib/doc-actions';
+import { addCategory, addDocument, deleteCategory, renameCategory, setActivityLink } from '@/lib/doc-actions';
+import type { ActivityLinks } from '@/lib/register-shared';
 import { knownDiscipline, nextNumber, defaultRule, type NumberingRule } from '@/lib/register-numbering';
 import {
   REGISTER_INFO, isDone, needsAction, withUs, type DocumentCard, dataGroups, type DataGroup, type Obstacle, type RegisterNode, type RegisterSource,
@@ -73,8 +75,8 @@ const phoneCard = 'overflow-hidden rounded-[22px] bg-card shadow-[0_0_0_1px_rgba
 const COLS = 'md:grid-cols-[2.25rem_10.5rem_minmax(0,1fr)_3.5rem_4rem_8.5rem_6.5rem] xl:grid-cols-[2.25rem_11rem_minmax(0,1fr)_2.75rem_3.5rem_4rem_9.5rem_6.5rem_8rem]';
 
 export function RegisterWorkbench({
-  projectId, register, tree, cards, totalDocuments, clientName, contractorName,
-  numbering, sources, settings, nextLetters, overview,
+  projectId, register, tree, cards, totalDocuments, weekNo, clientName, contractorName,
+  numbering, sources, settings, nextLetters, overview, links = null,
 }: {
   projectId: string;
   register: RegisterKind;
@@ -94,6 +96,8 @@ export function RegisterWorkbench({
   nextLetters: { out: string; in: string };
   /** The register's own figures, for the phone's top card. */
   overview: { actual: number; plan: number | null; stages: { stage: DocStage; reached: number }[] };
+  /** EDL only: which Data Overall activity each group reports in. */
+  links?: ActivityLinks | null;
 }) {
   const edl = register === 'edl';
   const info = REGISTER_INFO[register];
@@ -101,6 +105,7 @@ export function RegisterWorkbench({
   const other = edl ? 'client' : 'vendor';
 
   const groups = useMemo(() => dataGroups(tree), [tree]);
+  const reportsIn = (groupId: string) => links?.activities.find((a) => a.categoryId === groupId) ?? null;
 
   const all = useMemo(() => groups.flatMap((g) => cards[g.id] ?? []), [groups, cards]);
   // Done is a GROUP at 100%: a group with one document still out read 86.7%
@@ -385,6 +390,15 @@ export function RegisterWorkbench({
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums md:ml-auto md:pl-2">{docs.length} docs</span>
                   </button>
+                  {reportsIn(g.id) && (
+                    // The other half of the link Data Overall shows: this group's
+                    // percent IS that activity's, every week.
+                    <Link href={`/weekly/${weekNo}/overall?item=${encodeURIComponent(reportsIn(g.id)!.id)}`}
+                      className="order-last inline-flex min-w-0 max-w-full basis-full items-center gap-1.5 text-[12.5px] font-medium text-primary md:order-none md:ml-3 md:basis-auto md:shrink">
+                      <Link2 className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">In Data Overall · {reportsIn(g.id)!.name}</span>
+                    </Link>
+                  )}
                   <span className="shrink-0 text-[20px] font-semibold leading-none tracking-[-0.02em] text-foreground tabular-nums md:hidden">
                     {g.actual.toFixed(1)}<span className="text-xs text-muted-foreground">%</span>
                   </span>
@@ -423,6 +437,21 @@ export function RegisterWorkbench({
                         onRename={(name) => renameCategory({ projectId, register, categoryId: g.id, name })}
                         onSub={(name) => addCategory({ projectId, register, name, parentId: g.id })}
                         onDelete={() => deleteCategory({ projectId, register, categoryId: g.id })}
+                        link={links ? {
+                          activities: links.activities.filter((a) => a.categoryId === null || a.categoryId === g.id),
+                          current: reportsIn(g.id)?.id ?? null,
+                          onPick: async (leafId) => {
+                            const was = reportsIn(g.id)?.id ?? null;
+                            if (was && was !== leafId) {
+                              const r = await setActivityLink({ projectId, leafId: was, categoryId: null });
+                              if (!r.ok) { setError(r.error); return r; }
+                            }
+                            if (!leafId) return { ok: true };
+                            const r = await setActivityLink({ projectId, leafId, categoryId: g.id });
+                            if (!r.ok) setError(r.error);
+                            return r;
+                          },
+                        } : undefined}
                       />
                     )}
                   </div>
@@ -673,7 +702,7 @@ function placeMenu(anchor: HTMLElement | null) {
 }
 
 function GroupMenu({
-  anchor, name, count, onAdd, onRename, onSub, onDelete, onClose,
+  anchor, name, count, onAdd, onRename, onSub, onDelete, onClose, link,
 }: {
   anchor: HTMLElement | null;
   name: string;
@@ -683,9 +712,16 @@ function GroupMenu({
   onSub: (name: string) => Promise<{ ok: boolean }>;
   onDelete: () => Promise<{ ok: boolean }>;
   onClose: () => void;
+  /** EDL: the Data Overall activity this group reports in, and the free ones. */
+  link?: {
+    activities: { id: string; code: string; name: string }[];
+    current: string | null;
+    onPick: (leafId: string | null) => Promise<{ ok: boolean }>;
+  };
 }) {
   const layer = useOverlayLayer();
-  const [mode, setMode] = useState<'menu' | 'rename' | 'sub'>('menu');
+  const [mode, setMode] = useState<'menu' | 'rename' | 'sub' | 'link'>('menu');
+  const [leafPick, setLeafPick] = useState(link?.current ?? '');
   const [value, setValue] = useState(name);
   const [pending, start] = useTransition();
   const empty = count === 0;
@@ -737,6 +773,9 @@ function GroupMenu({
           <button type="button" className={item} onClick={onAdd}><FilePlus2 className={icon} />Add documents</button>
           <button type="button" className={item} onClick={() => { setMode('sub'); setValue(''); }}><FolderPlus className={icon} />Add a sub-discipline</button>
           <button type="button" className={item} onClick={() => { setMode('rename'); setValue(name); }}><Pencil className={icon} />Rename</button>
+          {link && (
+            <button type="button" className={item} onClick={() => { setMode('link'); setLeafPick(link.current ?? ''); }}><Link2 className={icon} />Report in Data Overall</button>
+          )}
           <div className="mx-3 my-1 h-px bg-border" />
           <button type="button" disabled={!empty || pending} className={cn(item, 'items-start py-2.5 disabled:hover:bg-transparent', empty ? 'text-bad' : 'text-muted-foreground')} onClick={() => start(async () => { const r = await onDelete(); if (r.ok) onClose(); })}>
             <Trash2 className={cn(icon, 'mt-px', empty ? 'text-bad' : 'text-muted-foreground/60')} />
@@ -746,6 +785,27 @@ function GroupMenu({
             </span>
           </button>
         </>
+      ) : mode === 'link' && link ? (
+        <div className="p-1.5">
+          <p className="px-1 pb-2 text-xs leading-snug text-muted-foreground">The activity in Data Overall that takes this group&apos;s percent, every week. Engineering activities only.</p>
+          <select
+            autoFocus
+            aria-label="Data Overall activity"
+            value={leafPick}
+            onChange={(e) => setLeafPick(e.target.value)}
+            className="h-10 w-full rounded-xl border border-border bg-card px-2.5 text-base outline-none focus-visible:border-ring md:text-sm"
+          >
+            <option value="">Not reported in Data Overall</option>
+            {link.activities.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}
+          </select>
+          {link.activities.length === 0 && (
+            <p className="px-1 pt-2 text-xs leading-snug text-muted-foreground">No engineering activity is free. Set a row&apos;s kind of work to Engineering in the plan first.</p>
+          )}
+          <div className="mt-2 flex justify-end gap-1.5">
+            <button type="button" onClick={onClose} className="btn-cancel h-9 rounded-lg px-3.5 text-sm">Cancel</button>
+            <button type="button" disabled={pending || leafPick === (link.current ?? '')} onClick={() => start(async () => { const r = await link.onPick(leafPick || null); if (r.ok) onClose(); })} className="h-9 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-40">Save</button>
+          </div>
+        </div>
       ) : (
         <div className="p-1.5">
           <input

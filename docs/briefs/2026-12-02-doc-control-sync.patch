@@ -1,0 +1,2415 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index e352df7..6c30480 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -1178,6 +1178,34 @@ not framer-motion: its `initial` clip shipped hidden in the server HTML and held
+ the route's view transition at frame zero, so headless Chrome never painted the
+ Summary. That is the "entrance is a keyframe" rule above, proved again.
+ 
++**Engineering in Data Overall follows the EDL, when the EDL follows the plan**
++(2 Dec 2026, spec `docs/superpowers/specs/2026-12-02-data-overall-links-document-control-design.md`).
++The choice is Document Control's and is for the whole EDL (Setup › Disciplines):
++following mirrors the plan's engineering, NESTED AS IN PROJECTS
++(`planEngineeringTree`): every Engineering activity, and every heading whose
++activities are ALL Engineering (kinds on headings are not trusted: Merbau's
++sub-headings have none), LESS THE TOP ENGINEERING HEADING, one level only:
++what it holds is the EDL's main disciplines ("judul utama g usah masuk"),
++anything deeper follows nested; each linked through `wbs_nodes.linked_category_id`
++(headings too). PROJECTS IS ONLY THE STARTING POINT ("projects itu hanya jadi
++acuan"): Document Control renames, adds and removes disciplines freely, and a
++change made there is never offered back. The banner (Update / Later) offers only
++what changed IN PROJECTS since the last Update, against the plan as then taken
++in (`names` / `parents` in the `edl_mode` row), never applied behind anyone's
++back. Data Overall shows the Document Control card only for a linked activity or
++one new in Projects and not yet taken in. A MAIN discipline added in Document
++Control while following becomes an Engineering activity in Projects, linked
++(`planNewDisciplines` in `lib/doc-actions.ts`, through the planner's own
++`addRowAction`, after the last of the plan's engineering; no budget, like any new
++row). A sub-discipline stays Document Control's. Data Overall has
++no link control. A linked activity's actual is the discipline's documents
++(`registerActualByWeek`, every week), a discipline with no documents leaves the
++typed figure alone, and the plan stays the plan's dates. Data Overall may still
++type over a week: THE LATEST CHANGE WINS, judged by comparing the documents'
++figure now with the one recorded when it was typed (`dc_override` in
++`audit_log`), and both screens say which one is counted. The mode is
++`edl_mode` in `audit_log`: no new table, so nothing to migrate.
++
+ # One boundary above a page, never a stack
+ 
+ **A route may have ONE `<Suspense>` between the shell and the page that
+diff --git a/app/dokumen/[week]/data/page.tsx b/app/dokumen/[week]/data/page.tsx
+index ef2f709..0c25651 100644
+--- a/app/dokumen/[week]/data/page.tsx
++++ b/app/dokumen/[week]/data/page.tsx
+@@ -6,9 +6,10 @@ import { RegisterSetup } from '@/components/dokumen/RegisterSetup';
+ import { RegisterWorkbench } from '@/components/dokumen/RegisterWorkbench';
+ import {
+   getNumbering, getObstacles, getRegisterCards, getRegisterParties, getRegisterShape, getRegisterSummary, getRegisterTree, getRegisterSettings, getNextLetterNumbers,
+-  getRegisterSources, getRegisterExisting,
++  getRegisterSources, getRegisterExisting, getActivityLinks, planChangesOf,
+ } from '@/lib/register';
+ import { isAddedStage } from '@/lib/register-shared';
++import { PlanSync } from '@/components/dokumen/PlanSync';
+ import { getActiveProjectId } from '@/lib/projects';
+ 
+ export const metadata = { title: 'EDL Data' };
+@@ -37,10 +38,14 @@ async function EdlDataPageBody({ params }: { params: Promise<{ week: string }> }
+   const summary = shape.documents > 0 ? getRegisterSummary(projectId, 'edl', week) : null;
+ 
+   const parties = getRegisterParties(projectId);
++  const links = getActivityLinks(projectId);
++  const changes = planChangesOf(projectId);
++  const sync = changes && <PlanSync projectId={projectId} changes={changes} />;
+ 
+   if (!summary) {
+     return (
+       <RouteTransition id="dokumen-edl-data">
++        {sync}
+         <RegisterSetup
+           // Saved headings come back as fixed rows to keep adding into: the
+           // page only becomes the workbench once a document exists.
+@@ -54,6 +59,9 @@ async function EdlDataPageBody({ params }: { params: Promise<{ week: string }> }
+           settings={getRegisterSettings(projectId, 'edl')}
+           sources={getRegisterSources(projectId, 'edl')}
+           numbering={getNumbering(projectId, 'edl')}
++          planEngineering={links.planNodes}
++          follows={links.follows}
++          planCats={links.planCats}
+         />
+       </RouteTransition>
+     );
+@@ -61,9 +69,11 @@ async function EdlDataPageBody({ params }: { params: Promise<{ week: string }> }
+ 
+   return (
+     <RouteTransition id="dokumen-edl-data">
++    {sync}
+     <RegisterWorkbench
+       projectId={projectId}
+       register="edl"
++      links={links}
+       tree={getRegisterTree(projectId, 'edl', week)}
+       cards={getRegisterCards(projectId, 'edl', week)}
+       totalDocuments={summary.documents}
+diff --git a/app/dokumen/[week]/summary/page.tsx b/app/dokumen/[week]/summary/page.tsx
+index b8ab644..f5ac3f9 100644
+--- a/app/dokumen/[week]/summary/page.tsx
++++ b/app/dokumen/[week]/summary/page.tsx
+@@ -6,8 +6,9 @@ import { RegisterSetup } from '@/components/dokumen/RegisterSetup';
+ import { SummaryScreen } from '@/components/dokumen/SummaryScreen';
+ import {
+   getEngineeringBridge, getNumbering, getObstacles, getRegisterParties, getRegisterShape, getRegisterSummary, getRegisterTree, getWeekMovement,
+-  getRegisterSources, getRegisterExisting, getRegisterSettings,
++  getRegisterSources, getRegisterExisting, getRegisterSettings, getActivityLinks, planChangesOf,
+ } from '@/lib/register';
++import { PlanSync } from '@/components/dokumen/PlanSync';
+ import { getActiveProjectId } from '@/lib/projects';
+ 
+ export const metadata = { title: 'EDL Summary' };
+@@ -49,8 +50,11 @@ async function EdlSummaryPageBody({ params }: { params: Promise<{ week: string }
+ 
+   if (!summary) {
+     const parties = getRegisterParties(projectId);
++    const links = getActivityLinks(projectId);
++    const changes = planChangesOf(projectId);
+     return (
+       <RouteTransition id="dokumen-edl-summary">
++        {changes && <PlanSync projectId={projectId} changes={changes} />}
+         <RegisterSetup
+           // Saved headings come back as fixed rows to keep adding into: the
+           // page only becomes the workbench once a document exists.
+@@ -64,6 +68,9 @@ async function EdlSummaryPageBody({ params }: { params: Promise<{ week: string }
+           settings={getRegisterSettings(projectId, 'edl')}
+           sources={getRegisterSources(projectId, 'edl')}
+           numbering={getNumbering(projectId, 'edl')}
++          planEngineering={links.planNodes}
++          follows={links.follows}
++          planCats={links.planCats}
+         />
+       </RouteTransition>
+     );
+diff --git a/app/settings/page.tsx b/app/settings/page.tsx
+index 5784c98..ff0060a 100644
+--- a/app/settings/page.tsx
++++ b/app/settings/page.tsx
+@@ -5,9 +5,6 @@ import { RouteTransition } from '@/components/motion/RouteTransition';
+ import { getOpenJsonDb } from '@/lib/data';
+ import { getCatalogs } from '@/lib/catalogs';
+ import CatalogEditor from '@/components/settings/CatalogEditor';
+-import { EngineeringSource } from '@/components/settings/EngineeringSource';
+-import { getDisciplineLinks, getRegisterSummary } from '@/lib/register';
+-import { getActiveProjectId } from '@/lib/projects';
+ 
+ 
+ export const metadata = { title: 'Project Settings' };
+@@ -26,17 +23,10 @@ export default function SettingsPage() {
+ }
+ 
+ async function SettingsBody() {
+-  // The open project comes from a cookie now, so this is a per-request read
+-  // and cannot be baked into a shell. See lib/projects.ts.
+-  const projectId = (await getActiveProjectId()) ?? '';
+   // This project's own lists, not the one set the file used to share out. See
+   // getOpenJsonDb in lib/data.ts.
+   const db = await getOpenJsonDb();
+   const cat = getCatalogs(db);
+-  // Left at its own last movement rather than a chosen week: this decides where
+-  // a number comes from, so what matters is what the register currently knows.
+-  const edl = getRegisterSummary(projectId, 'edl');
+-  const disciplines = edl ? getDisciplineLinks(projectId) : [];
+ 
+   return (
+     <RouteTransition id="settings">
+@@ -52,13 +42,6 @@ async function SettingsBody() {
+       </header>
+ 
+       <div className="space-y-4">
+-        {edl && disciplines.length > 0 && (
+-          <EngineeringSource
+-            projectId={projectId}
+-            disciplines={disciplines}
+-            registerDate={edl.evidenceDate}
+-          />
+-        )}
+         {/* THE LISTS BELONG TO A PROJECT, and now they actually do. They live
+             in db.json, which used to hand every project the same record — so
+             under any other project these were somebody else's lists, and
+diff --git a/app/weekly/[week]/overall/page.tsx b/app/weekly/[week]/overall/page.tsx
+index 6f0f894..5fc97de 100644
+--- a/app/weekly/[week]/overall/page.tsx
++++ b/app/weekly/[week]/overall/page.tsx
+@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
+ import LegacyGate from '@/components/projects/LegacyGate';
+ import SetupGuideCard from '@/components/weekly/SetupGuideCard';
+ import { getOpenProject } from '@/lib/legacy-bridge';
++import { getActivityLinks } from '@/lib/register';
+ import { loadWeightsScreen } from '@/lib/weights-screen';
+ import { blockingIds, validateWeek } from '@/lib/analysis';
+ import { r2 } from '@/lib/figures';
+@@ -310,6 +311,7 @@ async function DataOverallPageBody({ params, searchParams }: PageProps) {
+           initialItem={initialItem}
+           forecast={forecast}
+           figuresReady={gate.ok}
++          docLinks={open ? getActivityLinks(open.id) : null}
+         />
+       </Reveal>
+     </div>
+diff --git a/components/dokumen/DocumentSheet.tsx b/components/dokumen/DocumentSheet.tsx
+index a304912..b481829 100644
+--- a/components/dokumen/DocumentSheet.tsx
++++ b/components/dokumen/DocumentSheet.tsx
+@@ -735,13 +735,13 @@ function StageForm({
+           ))}
+         </div>
+       </div>
+-      <div className="mt-3 flex justify-end gap-2">
+-        <button type="button" onClick={onCancel} className="btn-cancel h-9 rounded-lg px-3.5 text-sm">Cancel</button>
++      <div className="mt-5 grid grid-cols-2 gap-2.5">
++        <button type="button" onClick={onCancel} className="btn-cancel h-11 w-full rounded-xl text-[15px] font-semibold">Cancel</button>
+         <button
+           type="button"
+           disabled={needsCode}
+           onClick={() => onSave({ submittedAt: sent || null, submitTransmittal: out || null, returnedAt: back || null, returnTransmittal: inNo || null, returnCode: code || null, stage })}
+-          className="h-9 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
++          className="h-11 w-full rounded-xl bg-primary text-[15px] font-semibold text-primary-foreground transition-colors duration-200 ease-ios hover:bg-primary-hover disabled:opacity-50"
+         >
+           Save
+         </button>
+diff --git a/components/dokumen/PlanSync.tsx b/components/dokumen/PlanSync.tsx
+new file mode 100644
+index 0000000..0ca31f3
+--- /dev/null
++++ b/components/dokumen/PlanSync.tsx
+@@ -0,0 +1,113 @@
++'use client';
++
++import { useState, useTransition } from 'react';
++import { useRouter } from 'next/navigation';
++import { ArrowRight, CornerDownRight, LogOut, PenLine, Plus, RefreshCw } from 'lucide-react';
++
++import { applyPlanChanges } from '@/lib/doc-actions';
++import type { PlanChanges } from '@/lib/register-shared';
++import { cn } from '@/lib/utils';
++
++type Row = { key: string; tag: 'New' | 'Moved' | 'Renamed' | 'Leaving'; name: React.ReactNode; detail: string };
++
++const TAG: Record<Row['tag'], { icon: typeof Plus; className: string }> = {
++  New: { icon: Plus, className: 'bg-ok-soft text-ok' },
++  Moved: { icon: CornerDownRight, className: 'bg-primary-soft text-primary' },
++  Renamed: { icon: PenLine, className: 'bg-check-soft text-check' },
++  Leaving: { icon: LogOut, className: 'bg-warn-soft text-warn' },
++};
++
++const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
++
++/**
++ * The plan's engineering changed since the EDL last followed it (2 Dec 2026).
++ * Nothing is applied until somebody here says Update: the disciplines are the
++ * document team's, so they hear about the change before it lands. One row per
++ * change, tagged by what it is, so a team can read it at a glance.
++ */
++export function PlanSync({ projectId, changes }: { projectId: string; changes: PlanChanges }) {
++  const router = useRouter();
++  const [later, setLater] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [pending, start] = useTransition();
++  const { added, renamed, moved, removed } = changes;
++
++  const rows: Row[] = [
++    ...added.map((a): Row => ({
++      key: `a:${a.nodeId}`, tag: 'New', name: a.name,
++      detail: a.children > 0 ? `Heading · ${plural(a.children, 'row')} under it` : 'Becomes a discipline',
++    })),
++    ...moved.map((m): Row => ({
++      key: `m:${m.categoryId}`, tag: 'Moved', name: m.name,
++      detail: m.under ? `Under ${m.under}` : 'To the top level',
++    })),
++    ...renamed.map((r): Row => ({
++      key: `r:${r.categoryId}`, tag: 'Renamed',
++      name: <>{r.from}<ArrowRight className="mx-1.5 inline h-3.5 w-3.5 align-[-2px] text-muted-foreground" />{r.to}</>,
++      detail: 'Same discipline, new name',
++    })),
++    ...removed.map((r): Row => ({
++      key: `x:${r.categoryId}`, tag: 'Leaving', name: r.name,
++      detail: r.documents > 0
++        ? `Keeps its ${plural(r.documents, 'document')}, no longer counted in Data Overall`
++        : 'Empty, so it is removed',
++    })),
++  ];
++  if (later || rows.length === 0) return null;
++
++  const update = () => start(async () => {
++    setError(null);
++    const r = await applyPlanChanges({ projectId });
++    if (!r.ok) setError(r.error);
++    else router.refresh();
++  });
++
++  return (
++    <section
++      role="status"
++      className="animate-enter mb-5 overflow-hidden rounded-2xl bg-card shadow-[0_0_0_1px_rgba(29,78,216,.18),0_6px_20px_-8px_rgba(29,78,216,.25)]"
++    >
++      <div className="flex flex-col gap-3 bg-gradient-to-r from-primary-soft/80 to-card px-4 py-4 sm:flex-row sm:items-center sm:px-5">
++        <div className="flex min-w-0 flex-1 items-center gap-3">
++          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
++            <RefreshCw className={cn('h-[18px] w-[18px]', pending && 'animate-spin')} />
++          </span>
++          <div className="min-w-0">
++            <h2 className="text-[15px] font-bold leading-tight tracking-tight text-foreground">The plan&apos;s engineering changed in Projects</h2>
++            <p className="mt-0.5 text-[13px] text-foreground/65">{plural(rows.length, 'change')} to take into the EDL</p>
++          </div>
++        </div>
++        <div className="flex gap-2 sm:shrink-0">
++          <button type="button" onClick={() => setLater(true)} className="btn-cancel h-10 flex-1 rounded-xl px-4 text-sm sm:flex-none">Later</button>
++          <button
++            type="button"
++            disabled={pending}
++            onClick={update}
++            className="h-10 flex-[2] rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors duration-200 ease-ios hover:bg-primary-hover disabled:opacity-60 sm:flex-none"
++          >
++            {pending ? 'Updating…' : 'Update the disciplines'}
++          </button>
++        </div>
++      </div>
++
++      <ul className="divide-y divide-border/70 border-t border-border/70">
++        {rows.map((r) => {
++          const { icon: Icon, className } = TAG[r.tag];
++          return (
++            <li key={r.key} className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
++              <span className={cn('inline-flex h-7 w-[6.25rem] shrink-0 items-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold', className)}>
++                <Icon className="h-3.5 w-3.5" />{r.tag}
++              </span>
++              <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
++                <span className="block truncate text-[14px] font-medium text-foreground sm:max-w-[55%]">{r.name}</span>
++                <span className="block truncate text-[12.5px] text-muted-foreground">{r.detail}</span>
++              </span>
++            </li>
++          );
++        })}
++      </ul>
++
++      {error && <p role="alert" className="border-t border-border/70 bg-bad-soft px-5 py-2.5 text-[13px] font-medium text-bad">{error}</p>}
++    </section>
++  );
++}
+diff --git a/components/dokumen/RegisterSetup.tsx b/components/dokumen/RegisterSetup.tsx
+index c35c72f..ef3ea92 100644
+--- a/components/dokumen/RegisterSetup.tsx
++++ b/components/dokumen/RegisterSetup.tsx
+@@ -2,7 +2,7 @@
+ 
+ import { useMemo, useRef, useState, useTransition } from 'react';
+ import { useRouter } from 'next/navigation';
+-import { ArrowLeft, Check, Copy, Plus, X } from 'lucide-react';
++import { ArrowLeft, Check, Copy, Link2, Plus, X } from 'lucide-react';
+ 
+ import { Button } from '@/components/ui/button';
+ import ConfirmDialog from '@/components/ui/ConfirmDialog';
+@@ -12,7 +12,7 @@ import {
+   guessKind, holdsTyped, removeNode, renameNode, renumber, savedRemovals, savedRenames, toDraftGroups, updateDoc,
+   type BuilderDoc, type BuilderNode, type ExistingNode, type OutlineNode,
+ } from '@/lib/builder-model';
+-import { addFromDraft, editSavedHeadings, saveNumbering, saveRegisterSettings } from '@/lib/doc-actions';
++import { addFromDraft, setEdlFollow, editSavedHeadings, saveNumbering, saveRegisterSettings } from '@/lib/doc-actions';
+ import { defaultRule, disciplineFor, knownDiscipline, nextNumber, typeFor, type NumberingRule } from '@/lib/register-numbering';
+ import {
+   CODE_EFFECT, STAGE_PALETTE, codeTone, isAddedCode, newCode, newStage, type CodeSetting, type RegisterSettings, type StageSetting,
+@@ -52,8 +52,14 @@ type Adding = { id: string; mode: 'documents' | 'headings' } | null;
+ 
+ export function RegisterSetup({
+   projectId, register, clientName, contractorName, hasDocuments, settings: initialSettings,
+-  existing = [], numbering, sources = [], onClose,
++  existing = [], numbering, sources = [], onClose, planEngineering = 0, follows = false, planCats = [],
+ }: {
++  /** EDL, while following: groups a plan heading or activity is linked to. */
++  planCats?: string[];
++  /** EDL: how many headings and activities the plan's engineering holds. */
++  planEngineering?: number;
++  /** EDL: its disciplines follow the plan's engineering, linked to Data Overall. */
++  follows?: boolean;
+   projectId: string;
+   register: RegisterKind;
+   clientName: string;
+@@ -93,6 +99,17 @@ export function RegisterSetup({
+   const [settingsDirty, setSettingsDirty] = useState(false);
+ 
+   const [loadingSource, setLoadingSource] = useState<string | null>(null);
++  const [modeBusy, setModeBusy] = useState(false);
++  /** Follow the plan's engineering, or keep the EDL's own disciplines. */
++  const setFollow = async (on: boolean) => {
++    if (on === follows || modeBusy) return;
++    setModeBusy(true);
++    setError(null);
++    const r = await setEdlFollow({ projectId, follows: on });
++    setModeBusy(false);
++    if (!r.ok) setError(r.error);
++    else router.refresh();
++  };
+ 
+   const numbered = useMemo(() => renumber(tree, rule, taken), [tree, rule, taken]);
+   const rows = useMemo(() => flatten(numbered), [numbered]);
+@@ -325,6 +342,44 @@ export function RegisterSetup({
+         <p role="alert" className="animate-fade-in-up rounded-xl bg-bad-soft px-4 py-3 text-sm font-medium text-bad">{error}</p>
+       )}
+ 
++      {/* ------------------------------------ disciplines · from the plan */}
++      {edl && (
++        <section className={cn(card, 'animate-enter p-4 sm:p-5')}>
++          <h2 className={title}>Disciplines</h2>
++          <div role="radiogroup" aria-label="Where the disciplines come from" className="mt-3 grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
++            {([
++              [true, 'Follow the plan', planEngineering > 0
++                ? 'Linked to Projects and Data Overall.'
++                : 'No Engineering activity in Projects yet.'],
++              [false, 'Own disciplines', 'Not linked. Data Overall is typed by hand.'],
++            ] as const).map(([on, name, note]) => (
++              <button
++                key={name}
++                type="button"
++                role="radio"
++                aria-checked={follows === on}
++                disabled={modeBusy || (on && planEngineering === 0 && !follows)}
++                onClick={() => setFollow(on)}
++                className={cn(
++                  'flex min-h-16 items-start gap-3 rounded-2xl border px-4 py-3 text-left transition-colors duration-200 ease-ios disabled:opacity-60',
++                  follows === on ? 'border-primary bg-primary-soft/60' : 'border-border bg-card hover:border-primary/30 hover:bg-[#f8faff]',
++                )}
++              >
++                <span className={cn('mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2', follows === on ? 'border-primary' : 'border-border')}>
++                  {follows === on && <span className="size-2.5 rounded-full bg-primary" />}
++                </span>
++                <span className="min-w-0">
++                  <span className="flex items-center gap-1.5 text-[14px] font-semibold text-foreground">
++                    {on && <Link2 className="h-4 w-4 text-primary" />}{modeBusy && follows !== on ? 'Saving…' : name}
++                  </span>
++                  <span className="mt-0.5 block text-[12.5px] leading-snug text-foreground/70">{note}</span>
++                </span>
++              </button>
++            ))}
++          </div>
++        </section>
++      )}
++
+       {/* ---------------------------------------------------- start strip */}
+       {startable && (
+         <section className={cn(card, 'animate-enter p-4 sm:p-5')}>
+@@ -368,22 +423,32 @@ export function RegisterSetup({
+               const empty = emptyGroups.some((r) => r.node.id === node.id);
+               const open = adding?.id === node.id ? adding.mode : empty && hold.documents ? 'documents' : null;
+               const code = edl && depth === 1 ? disciplineFor(node.name, rule) : null;
++              // From the plan: Projects is only where it started, so it is renamed and removed here like any other.
++              const fromPlan = !!node.savedId && planCats.includes(node.savedId);
+               return (
+                 <div key={node.id}>
+                   <div className="flex min-h-14 items-center gap-1.5 border-b border-border/60 bg-[#f8faff] py-2 pr-2" style={{ paddingLeft: `${20 + (depth - 1) * 20}px` }}>
+                     {/* Name over count, always: wrapping only when it did not fit put some rows on one line and some on two. */}
+                     <div className="flex min-w-0 flex-1 flex-col">
+-                    <input
++                    <textarea
++                      rows={1}
+                       value={node.name}
+-                      onChange={(e) => rename(node, e.target.value)}
++                      // A box that wraps, so a long name is read whole; it is still one line of text.
++                      onChange={(e) => rename(node, e.target.value.replace(/\n/g, ' '))}
++                      onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+                       aria-label={`${node.name} name`}
+-                      className={cn('min-w-0 max-w-full self-start rounded-lg bg-transparent px-1 py-0.5 font-semibold text-foreground outline-none [field-sizing:content] focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring/40', depth === 1 ? 'text-[14px]' : 'text-[13.5px]')}
++                      className={cn('min-w-0 max-w-full resize-none self-start rounded-lg bg-transparent px-1 py-0.5 font-semibold leading-snug text-foreground outline-none [field-sizing:content] focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring/40', depth === 1 ? 'text-[14px]' : 'text-[13.5px]')}
+                     />
+                     {node.savedId && node.name.trim() !== node.savedName && (
+                       <span className="px-1 text-xs text-foreground/60">was {node.savedName}</span>
+                     )}
+                     <span className="px-1 text-xs text-foreground/60 tabular-nums">
+                       {plural(docsUnder(node), 'doc')}{code && ` · code ${code}`}{node.locked && node.existing > 0 && ' · saved'}
++                      {fromPlan && (
++                        <span className="ml-1.5 inline-flex items-center gap-1 align-[-1px] font-medium text-primary">
++                          <Link2 className="h-3 w-3" />Linked
++                        </span>
++                      )}
+                     </span>
+                     </div>
+                     {hold.headings && depth < MAX_DEPTH && (
+@@ -426,7 +491,7 @@ export function RegisterSetup({
+                         onDone={adding?.id === node.id ? () => setAdding(null) : undefined}
+                       />
+                       {empty && (
+-                        <Reminder>{node.name} has no documents yet. Add at least one, or remove it.</Reminder>
++                        <Reminder>No documents yet.</Reminder>
+                       )}
+                     </div>
+                   )}
+@@ -459,6 +524,12 @@ export function RegisterSetup({
+           )}
+ 
+           <div className="flex flex-col gap-3 border-t border-border/70 px-5 py-4">
++            {edl && follows && (
++              <p className="flex items-start gap-2 text-[13px] leading-snug text-foreground/70">
++                <Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
++                <span>A new discipline is added to Projects too.</span>
++              </p>
++            )}
+             <AddLine
+               label={edl ? 'Add a discipline' : 'Add a vendor package'}
+               placeholder={edl ? (tree.length === 0 ? 'First discipline, e.g. Process' : 'Discipline name') : (tree.length === 0 ? 'First package name' : 'Package name')}
+@@ -659,10 +730,10 @@ function AddLine({
+         className={cn('h-11 w-full rounded-xl border-[1.5px] border-primary bg-card px-3.5 text-base outline-none ring-3 ring-ring/20 placeholder:text-muted-foreground/80 md:text-sm', nudge && bad)}
+       />
+       {nudge && <p className="mt-1.5 text-[13px] font-medium text-bad">{nudge}</p>}
+-      <div className="mt-2 flex items-center gap-2">
+-        {next && <span className="min-w-0 truncate font-mono text-xs text-foreground/70"><b className="font-semibold text-foreground">{next}</b> next</span>}
+-        <Button variant="ghost" className="btn-cancel ml-auto h-9" onClick={close}>Cancel</Button>
+-        <Button className="h-9 min-w-20" onClick={() => put(text)}>Add</Button>
++      {next && <p className="mt-2 truncate font-mono text-xs text-foreground/70"><b className="font-semibold text-foreground">{next}</b> next</p>}
++      <div className="mt-3 grid grid-cols-2 gap-2.5">
++        <Button variant="ghost" className="btn-cancel h-11 w-full rounded-xl text-[15px]" onClick={close}>Cancel</Button>
++        <Button className="h-11 w-full rounded-xl text-[15px]" onClick={() => put(text)}>Add</Button>
+       </div>
+     </div>
+   );
+@@ -742,12 +813,12 @@ function NumberCard({
+         {mains.length === 0 ? (
+           <p className="mt-2 text-[13px] text-foreground/65">Each discipline gets a code here as soon as you add it.</p>
+         ) : (
+-          <div className="mt-2.5 grid grid-cols-2 gap-2">
++          <div className="mt-2.5 grid grid-cols-1 gap-2 min-[480px]:grid-cols-2">
+             {mains.map((m) => {
+               const stored = rule.disciplines[m];
+               const blank = stored !== undefined && !stored.trim();
+               return (
+-                <label key={m} className={cn('flex h-11 min-w-0 items-center gap-2 rounded-xl border bg-card pl-2 pr-3', blank ? 'border-bad bg-bad-soft/40' : 'border-border', overRing(`d:${m}`))}>
++                <label key={m} title={m} className={cn('flex min-h-11 min-w-0 items-center gap-2 rounded-xl border bg-card py-1.5 pl-2 pr-3', blank ? 'border-bad bg-bad-soft/40' : 'border-border', overRing(`d:${m}`))}>
+                   <input
+                     value={stored ?? disciplineFor(m, rule)}
+                     onChange={(e) => onRule({ disciplines: { ...rule.disciplines, [m]: take(`d:${m}`, `${m}'s code`, 4, e.target.value) } })}
+@@ -756,7 +827,7 @@ function NumberCard({
+                     aria-label={`${m} code`}
+                     className="h-8 w-12 shrink-0 rounded-lg bg-primary-soft text-center font-mono text-[13px] font-bold text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                   />
+-                  <span className="min-w-0 break-words text-[13px] leading-tight text-foreground">{m}</span>
++                  <span className="line-clamp-2 min-w-0 break-words text-[13px] leading-tight text-foreground">{m}</span>
+                 </label>
+               );
+             })}
+@@ -773,9 +844,9 @@ function NumberCard({
+       <div className="border-t border-border/70 pt-4">
+         <h3 className="text-[13.5px] font-bold text-foreground">Types</h3>
+           {/* The Disciplines tile, exactly: two looks for one kind of box read as two kinds of thing. */}
+-          <div className="mt-2.5 grid grid-cols-2 gap-2">
++          <div className="mt-2.5 grid grid-cols-1 gap-2 min-[480px]:grid-cols-2">
+             {types.map((t) => (
+-              <label key={t} className={cn('flex h-11 min-w-0 items-center gap-2 rounded-xl border border-border bg-card pl-2 pr-3', overRing(`t:${t}`))}>
++              <label key={t} title={t} className={cn('flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-border bg-card py-1.5 pl-2 pr-3', overRing(`t:${t}`))}>
+                 <input
+                   value={rule.types[t] ?? typeFor(t, rule)}
+                   onChange={(e) => onRule({ types: { ...rule.types, [t]: take(`t:${t}`, `${t}'s type code`, 3, e.target.value) } })}
+@@ -784,7 +855,7 @@ function NumberCard({
+                   aria-label={`${t} type code`}
+                   className="h-8 w-12 shrink-0 rounded-lg bg-primary-soft text-center font-mono text-[13px] font-bold text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                 />
+-                <span className="min-w-0 break-words text-[13px] leading-tight text-foreground">{t}</span>
++                <span className="line-clamp-2 min-w-0 break-words text-[13px] leading-tight text-foreground">{t}</span>
+               </label>
+             ))}
+           </div>
+diff --git a/components/dokumen/RegisterWorkbench.tsx b/components/dokumen/RegisterWorkbench.tsx
+index 2dd82d4..4c7f41c 100644
+--- a/components/dokumen/RegisterWorkbench.tsx
++++ b/components/dokumen/RegisterWorkbench.tsx
+@@ -3,9 +3,11 @@
+ import { startTransition, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+ import dynamic from 'next/dynamic';
+ import { createPortal } from 'react-dom';
+-import { Check, ChevronDown, FilePlus2, FolderPlus, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
++import { Check, ChevronDown, FilePlus2, FolderPlus, Link2, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
++import Link from 'next/link';
+ 
+ import { addCategory, addDocument, deleteCategory, renameCategory } from '@/lib/doc-actions';
++import type { ActivityLinks } from '@/lib/register-shared';
+ import { knownDiscipline, nextNumber, defaultRule, type NumberingRule } from '@/lib/register-numbering';
+ import {
+   REGISTER_INFO, isDone, needsAction, withUs, type DocumentCard, dataGroups, type DataGroup, type Obstacle, type RegisterNode, type RegisterSource,
+@@ -73,8 +75,8 @@ const phoneCard = 'overflow-hidden rounded-[22px] bg-card shadow-[0_0_0_1px_rgba
+ const COLS = 'md:grid-cols-[2.25rem_10.5rem_minmax(0,1fr)_3.5rem_4rem_8.5rem_6.5rem] xl:grid-cols-[2.25rem_11rem_minmax(0,1fr)_2.75rem_3.5rem_4rem_9.5rem_6.5rem_8rem]';
+ 
+ export function RegisterWorkbench({
+-  projectId, register, tree, cards, totalDocuments, clientName, contractorName,
+-  numbering, sources, settings, nextLetters, overview,
++  projectId, register, tree, cards, totalDocuments, weekNo, clientName, contractorName,
++  numbering, sources, settings, nextLetters, overview, links = null,
+ }: {
+   projectId: string;
+   register: RegisterKind;
+@@ -94,6 +96,8 @@ export function RegisterWorkbench({
+   nextLetters: { out: string; in: string };
+   /** The register's own figures, for the phone's top card. */
+   overview: { actual: number; plan: number | null; stages: { stage: DocStage; reached: number }[] };
++  /** EDL only: which Data Overall activity each group reports in. */
++  links?: ActivityLinks | null;
+ }) {
+   const edl = register === 'edl';
+   const info = REGISTER_INFO[register];
+@@ -101,6 +105,13 @@ export function RegisterWorkbench({
+   const other = edl ? 'client' : 'vendor';
+ 
+   const groups = useMemo(() => dataGroups(tree), [tree]);
++  const reportsIn = (groupId: string) => links?.activities.find((a) => a.categoryId === groupId) ?? null;
++  /** Data Overall typed over this group's activity, and the documents have not moved since. */
++  const typedOver = (groupId: string) => {
++    const a = reportsIn(groupId);
++    const n = a ? links?.links[a.id]?.note : undefined;
++    return n?.active ? n : null;
++  };
+ 
+   const all = useMemo(() => groups.flatMap((g) => cards[g.id] ?? []), [groups, cards]);
+   // Done is a GROUP at 100%: a group with one document still out read 86.7%
+@@ -197,6 +208,9 @@ export function RegisterWorkbench({
+         existing={existing}
+         numbering={numbering}
+         sources={sources}
++        planEngineering={links?.planNodes ?? 0}
++        follows={links?.follows ?? false}
++        planCats={links?.planCats ?? []}
+         onClose={() => setBuilding(false)}
+       />
+     );
+@@ -385,6 +399,27 @@ export function RegisterWorkbench({
+                     </span>
+                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums md:ml-auto md:pl-2">{docs.length} docs</span>
+                   </button>
++                  {reportsIn(g.id) && (
++                    // The other half of the link Data Overall shows: this group's
++                    // percent IS that activity's, every week.
++                    <Link href={`/weekly/${weekNo}/overall?item=${encodeURIComponent(reportsIn(g.id)!.id)}`}
++                      className="order-last inline-flex min-w-0 max-w-full basis-full items-center gap-1.5 text-[12.5px] font-medium text-primary md:order-none md:ml-3 md:basis-auto md:shrink">
++                      <Link2 className="h-3.5 w-3.5 shrink-0" />
++                      <span className="truncate">In Data Overall · {reportsIn(g.id)!.name}</span>
++                    </Link>
++                  )}
++                  {!reportsIn(g.id) && links?.planCats.includes(g.id) && (
++                    <span className="order-last inline-flex min-w-0 max-w-full basis-full items-center gap-1.5 text-[12.5px] font-medium text-primary md:order-none md:ml-3 md:basis-auto md:shrink">
++                      <Link2 className="h-3.5 w-3.5 shrink-0" /><span className="truncate">Linked</span>
++                    </span>
++                  )}
++                  {typedOver(g.id) && (
++                    // The latest change wins: Data Overall typed after the
++                    // documents last moved, so its figure is the one counted.
++                    <span className="order-last basis-full rounded-lg bg-warn-soft px-2.5 py-1.5 text-[12.5px] font-medium leading-snug text-warn md:order-none md:ml-3 md:basis-auto">
++                      Data Overall set week {typedOver(g.id)!.week} to {typedOver(g.id)!.typed.toFixed(1)}%. The documents give {typedOver(g.id)!.docs.toFixed(1)}%. The next change here takes it back.
++                    </span>
++                  )}
+                   <span className="shrink-0 text-[20px] font-semibold leading-none tracking-[-0.02em] text-foreground tabular-nums md:hidden">
+                     {g.actual.toFixed(1)}<span className="text-xs text-muted-foreground">%</span>
+                   </span>
+@@ -642,8 +677,10 @@ function AddLine({
+             <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-[12.5px] font-semibold text-foreground tabular-nums">{preview}</span>
+           </span>
+         )}
+-        <Button variant="ghost" className="btn-cancel ml-auto h-9" onClick={onClose}>Cancel</Button>
+-        <Button className="h-9 min-w-20" disabled={pending} onClick={() => put(text)}>{pending ? 'Adding…' : 'Add'}</Button>
++      </div>
++      <div className="mt-3 grid grid-cols-2 gap-2.5">
++        <Button variant="ghost" className="btn-cancel h-11 w-full rounded-xl text-[15px]" onClick={onClose}>Cancel</Button>
++        <Button className="h-11 w-full rounded-xl text-[15px]" disabled={pending} onClick={() => put(text)}>{pending ? 'Adding…' : 'Add'}</Button>
+       </div>
+     </div>
+   );
+diff --git a/components/settings/EngineeringSource.tsx b/components/settings/EngineeringSource.tsx
+deleted file mode 100644
+index a067a47..0000000
+--- a/components/settings/EngineeringSource.tsx
++++ /dev/null
+@@ -1,212 +0,0 @@
+-'use client';
+-
+-import { useState, useTransition } from 'react';
+-import { Expand } from '@/components/motion/Expand';
+-import { TriangleAlert } from 'lucide-react';
+-
+-import { Badge } from '@/components/ui/badge';
+-import { Card, CardContent } from '@/components/ui/card';
+-import { Switch } from '@/components/ui/switch';
+-import { Reveal } from '@/components/motion/Reveal';
+-import { setDisciplineLink } from '@/lib/doc-actions';
+-import { stageFull, stageLabel, type DisciplineLink } from '@/lib/register-shared';
+-import { cn } from '@/lib/utils';
+-
+-/**
+- * Where the engineering percentage in the weekly report comes from.
+- *
+- * Gundih measures engineering twice: once in the WBS as five disciplines with
+- * an IFR, an IFA and an AFC leaf whose percentages someone types in each week,
+- * and again in the EDL as 143 documents with dates. Switching a discipline over
+- * points its three leaves at the register — `progressMethod: 'linked'` — and
+- * from then on nobody types an engineering percentage anywhere.
+- *
+- * This used to sit in the middle of the EDL summary, labelled "reading
+- * register", which read as a report and explained nothing. It is a setting: it
+- * decides where a number comes from, it is set once, and it belongs here.
+- *
+- * It is off by default and that is not timidity. The register is `R2, 15 Jan
+- * 2026`; the weekly report is thirty weeks past that. Switching it on today
+- * would drag fifteen leaves back to what January knew, and the Difference
+- * column is the honest size of that drop. Nothing is overwritten either way —
+- * the stored weekly figures stay where they are — so it can be switched back
+- * and lose nothing.
+- */
+-export function EngineeringSource({
+-  projectId,
+-  disciplines,
+-  registerDate,
+-}: {
+-  projectId: string;
+-  disciplines: DisciplineLink[];
+-  /** The register's own last movement — the date the right-hand column is from. */
+-  registerDate: string;
+-}) {
+-  if (disciplines.length === 0) return null;
+-
+-  const on = disciplines.filter((d) => d.stages.every((s) => s.linked)).length;
+-
+-  return (
+-    <Card className="py-0 shadow-sm">
+-      <CardContent className="flex flex-col gap-5 p-5 sm:p-6">
+-        <div className="flex flex-col gap-2">
+-          <div className="flex flex-wrap items-center justify-between gap-2">
+-            <h2 className="text-base font-semibold">Where engineering progress comes from</h2>
+-            <Badge variant="secondary" className="font-normal">
+-              {on} of {disciplines.length} counted from the EDL
+-            </Badge>
+-          </div>
+-          <p className="max-w-3xl text-sm text-muted-foreground">
+-            Engineering is measured twice on this project: someone types a percentage into the
+-            weekly report, and the document register counts one from the dates. Switch a discipline
+-            over and its figure is taken from the register instead, and nobody types it again.
+-          </p>
+-          <p className="max-w-3xl text-sm text-muted-foreground">
+-            The register last moved{' '}
+-            <span className="font-medium text-foreground">
+-              {new Date(`${registerDate}T00:00:00Z`).toLocaleDateString('en-GB', {
+-                day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+-              })}
+-            </span>
+-            , so switching one on today moves that discipline to what the register knew then.
+-            Nothing already reported is overwritten, and switching back loses nothing.
+-          </p>
+-        </div>
+-
+-        <div className="flex flex-col gap-3">
+-          {disciplines.map((d, i) => (
+-            <Reveal key={d.nodeId} delay={0.04 + i * 0.03}>
+-              <DisciplineRow projectId={projectId} discipline={d} />
+-            </Reveal>
+-          ))}
+-        </div>
+-      </CardContent>
+-    </Card>
+-  );
+-}
+-
+-function DisciplineRow({ projectId, discipline }: { projectId: string; discipline: DisciplineLink }) {
+-  const [pending, start] = useTransition();
+-  const [on, setOn] = useState(discipline.stages.every((s) => s.linked));
+-  const [error, setError] = useState<string | null>(null);
+-
+-  const drop = discipline.stages.reduce((a, s) => a + (s.registerPercent - s.wbsPercent), 0)
+-    / Math.max(1, discipline.stages.length);
+-
+-  const toggle = (next: boolean) => {
+-    if (!discipline.categoryId) return;
+-    setOn(next);
+-    setError(null);
+-    start(async () => {
+-      const result = await setDisciplineLink({
+-        projectId,
+-        nodeId: discipline.nodeId,
+-        categoryId: discipline.categoryId!,
+-        on: next,
+-      });
+-      if (!result.ok) { setOn(!next); setError(result.error); }
+-    });
+-  };
+-
+-  return (
+-    // `--scroll-hint-bg` tells the table's scroll shadow below what ground it
+-    // is sitting on; painted in the wrong colour, its cover layer shows as a
+-    // smudge instead of hiding the shadow. Note this card is TRANSPARENT when
+-    // off, so the ground is the page's `--background`, not `--card`.
+-    //
+-    // When on, the tint and the cover read the SAME custom property rather than
+-    // two expressions that nearly agree — `bg-blue-50/40` composited over the
+-    // page and a `color-mix` of the same two colours came out 4/255 apart,
+-    // enough to see as a faint stripe. One value used twice cannot drift.
+-    <div className={cn(
+-      'rounded-xl border p-4 transition-colors duration-300 ease-ios [--scroll-hint-bg:var(--background)]',
+-      on &&
+-        'border-blue-600/40 bg-[var(--tint)] [--scroll-hint-bg:var(--tint)] [--tint:color-mix(in_srgb,var(--color-blue-50)_40%,var(--background))]',
+-    )}>
+-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+-        <div className="min-w-0">
+-          <p className="text-sm font-semibold">{discipline.name}</p>
+-          <p className="mt-1 text-xs text-muted-foreground">
+-            {discipline.categoryName ?? 'no matching group in the register'} ·{' '}
+-            {discipline.bobot.toFixed(3)}% of project weight
+-          </p>
+-        </div>
+-        {/* 44px of height around an 18px control: this is tapped on a phone. */}
+-        <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2.5">
+-          <span className="text-xs font-medium">
+-            {on ? 'Counted from the EDL' : 'Typed in the report'}
+-          </span>
+-          <Switch
+-            checked={on}
+-            disabled={pending || !discipline.categoryId}
+-            onCheckedChange={toggle}
+-            aria-label={`Take ${discipline.name} progress from the document register`}
+-          />
+-        </label>
+-      </div>
+-
+-      {/* Column headers are the whole point of this table. Without them the
+-          three numbers on each row are just three numbers. */}
+-      <div className="scroll-x-hint mt-4 overflow-x-auto">
+-        <table className="w-full min-w-[22rem] text-xs">
+-          <thead>
+-            <tr className="text-left text-muted-foreground">
+-              <th className="pb-2 font-medium">Stage</th>
+-              <th className="pb-2 text-right font-medium">
+-                Typed in the report
+-                {discipline.wbsWeek !== null && (
+-                  <span className="ml-1 font-normal">week {discipline.wbsWeek}</span>
+-                )}
+-              </th>
+-              <th className="pb-2 text-right font-medium">Counted from the EDL</th>
+-              <th className="pb-2 text-right font-medium">Difference</th>
+-            </tr>
+-          </thead>
+-          <tbody>
+-            {discipline.stages.map((s) => {
+-              const delta = s.registerPercent - s.wbsPercent;
+-              return (
+-                <tr key={s.nodeId} className="border-t">
+-                  <td className="py-2 pr-3">
+-                    <span className="font-medium">{stageFull(s.stage)}</span>
+-                    <span className="ml-1.5 font-mono text-muted-foreground">
+-                      {stageLabel(s.stage)}
+-                    </span>
+-                  </td>
+-                  <td className="py-2 text-right tabular-nums text-muted-foreground">
+-                    {s.wbsPercent.toFixed(1)}%
+-                  </td>
+-                  <td className="py-2 text-right font-medium tabular-nums">
+-                    {s.registerPercent.toFixed(1)}%
+-                  </td>
+-                  <td className={cn(
+-                    'py-2 text-right font-medium tabular-nums',
+-                    Math.abs(delta) < 0.05 ? 'text-muted-foreground'
+-                      : delta < 0 ? 'text-rose-600' : 'text-emerald-600',
+-                  )}>
+-                    {delta >= 0 ? '+' : '−'}{Math.abs(delta).toFixed(1)}
+-                  </td>
+-                </tr>
+-              );
+-            })}
+-          </tbody>
+-        </table>
+-      </div>
+-
+-      {/* This was the Expand pattern written out longhand; it is the primitive
+-          now. The `reduced ? false : …` guard went with it — MotionConfig's
+-          `reducedMotion="user"` in MotionRoot covers the whole app centrally. */}
+-      <Expand open={!!(error || (on && drop < -0.05))}>
+-        <Badge
+-          className={cn(
+-            'mt-3 w-full justify-start whitespace-normal text-left font-normal',
+-            error ? 'bg-rose-600 text-white' : 'bg-amber-600 text-white',
+-          )}
+-        >
+-          <TriangleAlert className="mr-1.5 h-3.5 w-3.5 shrink-0" />
+-          {error ?? `Reported engineering progress in this discipline falls by an average of ${Math.abs(drop).toFixed(1)} points while this is on.`}
+-        </Badge>
+-      </Expand>
+-    </div>
+-  );
+-}
+diff --git a/components/weekly/ActivityPanel.tsx b/components/weekly/ActivityPanel.tsx
+index 9f98c59..d9e6fe6 100644
+--- a/components/weekly/ActivityPanel.tsx
++++ b/components/weekly/ActivityPanel.tsx
+@@ -26,6 +26,8 @@ import { cn } from '@/lib/utils';
+ import ProgressEntry, { deriveShape, type EntryShape } from './ProgressEntry';
+ import WeekLog, { forgetLeafLog } from './WeekLog';
+ import ForecastBlock from './ForecastBlock';
++import DocControlLinkCard from './DocControlLinkCard';
++import type { ActivityLinks } from '@/lib/register-shared';
+ import type { ForecastLeafView } from '@/lib/forecast-view';
+ import { formatMoney } from '@/lib/currency';
+ 
+@@ -132,6 +134,7 @@ export default function ActivityPanel({
+   currency,
+   forecast = null,
+   planReady = false,
++  docLinks = null,
+   onClose,
+   onSaved,
+ }: {
+@@ -152,6 +155,8 @@ export default function ActivityPanel({
+   forecast?: ForecastLeafView | null;
+   /** Whether plan figures may show: the weight gate (lib/weight-gate.ts) is open. */
+   planReady?: boolean;
++  /** Engineering ↔ Document Control links; null where the page has none. */
++  docLinks?: ActivityLinks | null;
+   onClose: () => void;
+   onSaved: (id: string, pct: number) => void;
+ }) {
+@@ -172,6 +177,7 @@ export default function ActivityPanel({
+         currency={currency}
+         forecast={forecast}
+         planReady={planReady}
++        docLinks={docLinks}
+         onClose={onClose}
+         onSaved={onSaved}
+       />
+@@ -196,6 +202,7 @@ function PanelBody({
+   currency,
+   forecast = null,
+   planReady = false,
++  docLinks = null,
+   onClose,
+   onSaved,
+ }: {
+@@ -210,6 +217,7 @@ function PanelBody({
+   forecast?: ForecastLeafView | null;
+   /** Whether plan figures may show: the weight gate (lib/weight-gate.ts) is open. */
+   planReady?: boolean;
++  docLinks?: ActivityLinks | null;
+   onClose: () => void;
+   onSaved: (id: string, pct: number) => void;
+ }) {
+@@ -228,6 +236,8 @@ function PanelBody({
+    * restated into them, never raised); the panel's one Save writes it.
+    */
+   const answered = Boolean(node.workKind);
++  /** Following Document Control: shown, and still typed over when needed (latest change wins). */
++  const docLink = docLinks?.links[node.id] ?? null;
+   const [partOverride, setPartOverride] = useState<{
+     part: string;
+     shape: Shape;
+@@ -658,6 +668,9 @@ function PanelBody({
+                   </Link>
+                 )}
+               </div>
++              {(docLink || docLinks?.waiting.includes(node.id)) && (
++                <DocControlLinkCard link={docLink} week={week} />
++              )}
+               {askingPart ? (
+                 <div ref={partRef} className="mb-4">
+                   <DisciplineTiles chosen={pickingPart ? ownPart : null} onPick={applyPart} warn={partWarn} />
+@@ -807,13 +820,13 @@ function PanelBody({
+                 optimistic override: the log is re-read when a new way of counting
+                 has actually been written, not while the write is still in flight. */}
+             <WeekLog
+-              key={`${node.id}:${node.workKind ?? ''}:${node.method ?? ''}`}
+-              node={effectiveNode}
+-              week={week}
+-              projectId={projectId}
+-              onFocusHeadline={focusHeadline}
+-              onOpenWeekChanged={(p) => onSaved(node.id, p)}
+-            />
++                key={`${node.id}:${node.workKind ?? ''}:${node.method ?? ''}`}
++                node={effectiveNode}
++                week={week}
++                projectId={projectId}
++                onFocusHeadline={focusHeadline}
++                onOpenWeekChanged={(p) => onSaved(node.id, p)}
++              />
+   
+             <FactTiles
+               node={node}
+@@ -829,16 +842,16 @@ function PanelBody({
+             )}
+           </div>
+   
+-          <div className="flex gap-2 border-t border-border bg-card px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+-            <m.button
+-              {...pressMotion}
+-              onClick={footerSave}
+-              disabled={saving}
+-              className="btn-primary min-h-12 flex-1 rounded-xl px-3 text-sm font-medium disabled:opacity-40"
+-            >
+-              {saved ? 'Saved' : saving ? 'Saving…' : 'Save'}
+-            </m.button>
+-          </div>
++            <div className="flex gap-2 border-t border-border bg-card px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
++              <m.button
++                {...pressMotion}
++                onClick={footerSave}
++                disabled={saving}
++                className="btn-primary min-h-12 flex-1 rounded-xl px-3 text-sm font-medium disabled:opacity-40"
++              >
++                {saved ? 'Saved' : saving ? 'Saving…' : 'Save'}
++              </m.button>
++            </div>
+         </m.div>
+       </div>
+     </div>
+diff --git a/components/weekly/DocControlLinkCard.tsx b/components/weekly/DocControlLinkCard.tsx
+new file mode 100644
+index 0000000..83a91c4
+--- /dev/null
++++ b/components/weekly/DocControlLinkCard.tsx
+@@ -0,0 +1,52 @@
++'use client';
++
++import Link from 'next/link';
++import { Files } from 'lucide-react';
++
++import type { ActivityLinks } from '@/lib/register-shared';
++
++const pill =
++  'flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-primary/6 px-3.5 text-[13px] font-medium text-primary transition-colors duration-200 ease-ios hover:bg-primary hover:text-primary-foreground active:bg-primary/85';
++
++/**
++ * An engineering activity whose discipline lives in Document Control
++ * (2 Dec 2026). The figure is counted from that discipline's documents; a
++ * figure typed here still wins for its week until Document Control changes
++ * again (latest change wins), and both sides say so. With no link yet while
++ * the EDL follows the plan, the activity is new in the plan and Document
++ * Control has been asked to take it in. The link is made there, never here.
++ */
++export default function DocControlLinkCard({
++  link,
++  week,
++}: {
++  link: ActivityLinks['links'][string] | null;
++  week: number;
++}) {
++  const note = link?.note;
++  return (
++    <div className="mb-4 rounded-xl border border-input bg-card py-1.5 pl-3.5 pr-1.5">
++      <div className="flex min-h-11 items-center gap-3">
++        <Files className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
++        <span className="min-w-0 flex-1">
++          <span className="block text-[11px] text-muted-foreground">
++            {link ? 'Follows Document Control' : 'New in the plan · waiting for Document Control'}
++          </span>
++          {link && (
++            <span className="block truncate text-[14px] font-medium text-foreground">
++              {link.label} · {link.documents} document{link.documents === 1 ? '' : 's'}
++            </span>
++          )}
++        </span>
++        <Link href={`/dokumen/${week}/data`} className={pill}>Open</Link>
++      </div>
++      {note && (
++        <p className={`mb-1 mr-2 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium leading-snug ${note.active ? 'bg-warn-soft text-warn' : 'bg-primary-soft text-primary'}`}>
++          {note.active
++            ? `Week ${note.week} is your ${note.typed.toFixed(1)}%. The documents give ${note.docs.toFixed(1)}%.`
++            : `Document Control changed after you set week ${note.week} to ${note.typed.toFixed(1)}%. It now counts ${note.docs.toFixed(1)}%.`}
++        </p>
++      )}
++    </div>
++  );
++}
+diff --git a/components/weekly/OverallMap.tsx b/components/weekly/OverallMap.tsx
+index dd35c75..31b5903 100644
+--- a/components/weekly/OverallMap.tsx
++++ b/components/weekly/OverallMap.tsx
+@@ -6,6 +6,7 @@ import { CalendarClock, Clock, ListChecks, TriangleAlert } from 'lucide-react';
+ import { useSearchParams } from 'next/navigation';
+ 
+ import ActivityPanel from '@/components/weekly/ActivityPanel';
++import type { ActivityLinks } from '@/lib/register-shared';
+ import type { CheckReason, ForecastView } from '@/lib/forecast-view';
+ import AnimatedNumber from '@/components/ui/AnimatedNumber';
+ import { Expand } from '@/components/motion/Expand';
+@@ -147,6 +148,7 @@ export default function OverallMap({
+   initialItem = null,
+   forecast = null,
+   figuresReady = false,
++  docLinks = null,
+ }: {
+   map: MapModel;
+   week: number;
+@@ -171,6 +173,8 @@ export default function OverallMap({
+   forecast?: ForecastView | null;
+   /** The weight gate is open, so plan figures may show (lib/weight-gate.ts). */
+   figuresReady?: boolean;
++  /** Engineering activities that follow Document Control, and the groups they can follow. */
++  docLinks?: ActivityLinks | null;
+ }) {
+   // The path down to the item the Check screen pointed at is opened for you,
+   // so closing its panel leaves the row itself on screen, not four collapsed
+@@ -434,6 +438,7 @@ export default function OverallMap({
+         currency={currency}
+         forecast={forecast && active ? forecast.leaves[active.id] ?? null : null}
+         planReady={figuresReady}
++        docLinks={docLinks}
+         onClose={() => {
+           setActiveId(null);
+           // Drop `?item=` so pressing the same row on Check again is a new arrival.
+diff --git a/docs/superpowers/plans/2026-12-02-data-overall-links-document-control.md b/docs/superpowers/plans/2026-12-02-data-overall-links-document-control.md
+new file mode 100644
+index 0000000..9e65e5b
+--- /dev/null
++++ b/docs/superpowers/plans/2026-12-02-data-overall-links-document-control.md
+@@ -0,0 +1,52 @@
++# Data Overall reads engineering from Document Control — Implementation Plan
++
++> **For agentic workers:** executed natively in the session (the user asked to see it built). Steps use checkbox (`- [ ]`) syntax.
++
++**Goal:** an engineering activity in Data Overall can be linked to one EDL group; linked, its percent is that group's register percent for every week.
++
++**Architecture:** the link is `wbs_nodes.linked_category_id` (existing column). The method column is NOT touched, so unlinking restores the activity exactly. `buildProjectDashboardData` (the one origin every weekly reader goes through) replaces a linked leaf's `cumProgressPct` per week with the register's `percentOf` for that week, and hands the leaf to the rollup as `lumpsum`.
++
++**Spec:** `docs/superpowers/specs/2026-12-02-data-overall-links-document-control-design.md`
++
++## Global Constraints
++
++- Weights unchanged; only actual progress moves.
++- Typed `leaf_progress` rows are never written or deleted by a link.
++- Only EDL groups of the same project; one group per activity, one activity per group.
++- `/print/*` untouched.
++
++## Review Focus
++
++- A group with no documents: linked activity reads 0, says "0 documents".
++- A group deleted while linked: `deleteCategory` must clear the link (existing code at `lib/doc-actions.ts:664` clears by `linkedCategoryId`, keep it).
++- A document change in Document Control must reach Data Overall (revalidate `/weekly` too).
++- Unlink: the typed figures come back byte for byte.
++- A linked activity is not "due" in Fill in.
++
++---
++
++### Task 1: Register figures per week (`lib/register.ts`)
++
++- `registerActualByWeek(projectId: string, categoryIds: string[]): Map<string, Map<number, number>>`: one `loadRegister(projectId, 'edl')`, subtree documents per category, `percentOf(docs, loaded, weekNo)` for every project week.
++- `getActivityLinks(projectId: string): ActivityLinks` (types in `register-shared.ts`): links by leaf id (category id, label, documents), every EDL category (id, label "Parent · Name", documents, linked leaf id), every engineering leaf (id, code, name, linked category id).
++
++### Task 2: Apply in `lib/dashboard-db.ts`
++
++- Linked leaves: `progressMethod: 'lumpsum'`; per week `cumProgressPct` = register pct, no qty/milestones; one change-log entry per week so the worklist counts it dealt with.
++
++### Task 3: Write action (`lib/doc-actions.ts`)
++
++- `setActivityLink({ projectId, leafId, categoryId: string | null })`: leaf must be a leaf of the project with `workKind === 'engineering'`; category must be an EDL category of the project and not linked to another leaf ("Already reported in <name>"). Revalidates `/dokumen`, `/weekly`, `/`. `refreshRegister` also revalidates `/weekly` and `/`.
++
++### Task 4: Data Overall panel
++
++- `app/weekly/[week]/overall/page.tsx` passes `getActivityLinks(open.id)` to `OverallMap` → `ActivityPanel`.
++- Engineering leaf shows a "Document Control" card: linked → "Follows Document Control · <group> · N documents", open-group link, Unlink; not linked → native `<select>` of free groups + Link. Linked hides `ProgressEntry`, the percent input, `WeekLog` and Save.
++
++### Task 5: Document Control group menu
++
++- `RegisterWorkbench` (EDL only) gets a `links` prop; a linked group header shows "In plan: <activity>"; `GroupMenu` gains "Report in Data Overall" with a native `<select>` of free engineering activities, and Unlink.
++
++### Task 6: Proof
++
++- `scripts/verify-activity-link.ts` on a `copyDbFixture` copy: link a leaf, assert every week's figure equals `registerActualByWeek`, unlink, assert the pre-link figures are back. `npx tsc --noEmit`, `next build` to a file, screenshots at 1440 and 390.
+diff --git a/docs/superpowers/specs/2026-12-02-data-overall-links-document-control-design.md b/docs/superpowers/specs/2026-12-02-data-overall-links-document-control-design.md
+new file mode 100644
+index 0000000..7f23d23
+--- /dev/null
++++ b/docs/superpowers/specs/2026-12-02-data-overall-links-document-control-design.md
+@@ -0,0 +1,135 @@
++# Data Overall reads engineering from Document Control
++
++Decided 2 Dec 2026 in conversation.
++
++## Intent
++
++Engineering is, in practice, documents: what is reported to the client is the
++EDL. Today a planner types an engineering activity's percent in Data Overall
++while the document controller records the same work document by document, so
++the same progress is entered twice and the two can disagree. Document Control
++becomes THE place engineering is measured; Data Overall can choose, per
++activity, to read its figure from there.
++
++In the projects as they are planned, each engineering activity (General,
++Mechanical Engineering, Piping Engineering, Electrical Engineering) is the
++parent of a set of documents: one activity is one Document Control group.
++
++## Goals
++
++- An engineering activity can be linked to ONE group of the project's EDL.
++- Linked, its percent is that group's register progress (`RegisterNode.actual`,
++  document weights × stage weights) for EVERY week, past weeks included
++  (the user has the register data; recompute, do not freeze).
++- The link can be made from either side and is shown on both: Data Overall's
++  `ActivityPanel` ("Follow Document Control → pick a group") and the group in
++  Document Control ("Reported in → pick an activity"). One link, seen in two
++  places; that is the confirmation. Either side can remove it.
++- Unlinked, the activity reads exactly what was typed before. Nothing typed is
++  overwritten.
++
++## Non-goals
++
++- Linking VDRL to procurement (same mechanism later, not now).
++- Several activities per group, or one activity reading several groups.
++  Plans whose engineering activities are per deliverable (Merbau: "P&ID",
++  "Alignment Sheets") under discipline-level register groups are not served
++  by this; they would link a heading later, or regroup the register.
++- Taking the register's own PLAN into Data Overall. The activity's plan stays
++  the plan's dates; only ACTUAL comes from the register.
++
++## Anti-goals
++
++- A figure that changes with nothing on screen saying why: a linked activity
++  always says "from Document Control · N documents".
++- Two copies of one figure that can drift (see Approaches).
++
++## Approaches
++
++1. **Resolve on read, store nothing (CHOSEN).** Where `lib/dashboard-db.ts`
++   builds each week's leaf snapshot, a `linked` leaf's percent is replaced by
++   its group's register `actual` for that week. Every reader (dashboard,
++   Summary, Detail, S-curve, weekly Excel, forecast, `bar-facts`) already goes
++   through there. Typed figures stay in `leaf_progress` untouched, so
++   unlinking is free. This is what the half-built `linked` method was designed
++   for ("Nothing is copied", `setDisciplineLink`); only the read was never
++   written.
++2. Write-through to `leaf_progress` on every document change. No reader
++   changes, but it overwrites typed figures (needs a backup column to unlink)
++   and every path that touches a document (send, reply, date edit, delete)
++   must remember to rewrite, or the figure goes stale silently. Rejected.
++
++## Design
++
++- **Storage:** existing columns. `wbs_nodes.progress_method = 'linked'`,
++  `linked_category_id` = the EDL group. `linked_stage` stays null (the whole
++  group, not one stage). No schema change, no `EXPECTED_COLUMNS` line.
++- **Read:** one function, e.g. `registerActualByWeek(projectId)` →
++  `Map<categoryId, Map<weekNo, pct>>`, built once per project per request from
++  the register (reuse `getRegisterTree`'s figures; one pass, not one tree per
++  week if that measures slow). `dashboard-db` applies it to linked leaves.
++  `lib/progress.ts` treats `linked` as "the resolved figure", never a typed one.
++- **Write:** one action `setActivityLink({ projectId, leafId, categoryId | null })`
++  replacing the Gundih-only `setDisciplineLink` (name-matched, IFR/IFA/AFC
++  leaves). Refuses: a leaf that is not engineering kind, a group of another
++  project, a group already linked to another activity. Unlink sets the method
++  back to what it was before (store it, or `lumpsum`; builder's call).
++  Revalidates `/weekly` and the register.
++- **Data Overall panel:** a linked activity shows the figure, "from Document
++  Control · N documents", a link to that group, and Unlink. The method/steps
++  editor and its Save are hidden for it. It is not "due" in the Fill-in
++  worklist (`lib/worklist.ts`): nobody can fill it in here.
++- **Document Control:** the group row/sheet shows "Reported in <activity>"
++  or "Not reported in the plan · Link", picking from the project's
++  engineering activities not linked elsewhere.
++- **Before Save (either side):** say what moves, e.g. "Piping Engineering
++  61.5% becomes 54.2% this week; past weeks are recomputed too".
++- **Dead code:** `setDisciplineLink`, `getDisciplineLinks`'s name table and
++  `components/settings/EngineeringSource.tsx` go, replaced by the above.
++
++## Constraints (from AGENTS.md)
++
++- Weights still come from budgets only; the link changes progress, not weight.
++- Approvals keep the figure they signed; the existing drift display covers a
++  recomputed past week.
++- Inside `.map()` rows > ~20, native elements only (the group picker in a
++  long register list is one shared menu).
++- Proof: a `scripts/verify-*.ts` that links a fixture activity, asserts its
++  weekly figures equal the group's register `actual` for every week, unlinks,
++  and asserts the typed figures are back byte for byte.
++
++## Left to the builder
++
++- Exact copy and placement of the link control on both screens.
++- Whether to remember the pre-link method or reset to `lumpsum`.
++- Caching the per-week register figures if measurement says it is needed.
++
++## Revised the same day: the EDL follows the plan, and the latest change wins
++
++The first cut let either screen pick a group per activity. He rejected it: the
++plan is where engineering starts, so the choice is Document Control's and is
++made ONCE for the whole EDL.
++
++- **Setup › Disciplines**: "Follow the plan" or "Own disciplines". Following
++  mirrors the plan's engineering nested as in Projects: each Engineering
++  activity, and each heading whose activities are all Engineering, becomes a
++  discipline under its heading's discipline, each linked (`setEdlFollow`,
++  `planEngineeringTree`). A heading that also holds other work is not taken.
++  Moving a row in the plan is offered too ("moved under X"). Own unlinks every one; nothing is deleted.
++- **The plan changes later** (an activity added, renamed, no longer
++  engineering or gone): Document Control shows "The plan's engineering changed
++  in Projects" with Update / Later (`planChangesOf`, `applyPlanChanges`). A
++  discipline that left the plan is removed only while empty.
++- **Sub-disciplines** are Document Control's detail and count towards their
++  discipline; Data Overall only ever sees the discipline.
++- **Data Overall is not locked.** A linked activity's figure may still be typed
++  there. The LATEST CHANGE WINS, per week: a typed figure holds while that
++  week's documents give what they gave when it was typed; the next change in
++  Document Control takes the week back. Each side says so (a warn line on the
++  discipline in Document Control, a note in the activity's panel).
++- **Plan stays the plan's dates.** Only the actual follows the documents.
++- **No new table.** The mode (`edl_mode`) and each typed-over week
++  (`dc_override`, with the documents' figure at that moment) are rows in
++  `audit_log`, read latest-first.
++
++Proof: `scripts/verify-activity-link.ts` (15 checks).
+diff --git a/lib/dashboard-db.ts b/lib/dashboard-db.ts
+index 06a9518..be37361 100644
+--- a/lib/dashboard-db.ts
++++ b/lib/dashboard-db.ts
+@@ -38,6 +38,7 @@ import { db as sqlite, schema } from './sqlite';
+ import { parseSignature } from './signature';
+ import { deriveWeights } from './weights';
+ import { parseLinks } from './links';
++import { linkOverrides, registerActualByWeek, stillOverrides } from './register';
+ import type {
+   ChangeLogEntry,
+   Database,
+@@ -145,6 +146,22 @@ export function buildProjectDashboardData(projectId: string): ProjectDashboardDa
+     else msByNode.set(m.nodeId, [entry]);
+   }
+ 
++  // Engineering that follows Document Control (2 Dec 2026): every week's
++  // figure is the EDL group's, counted from the documents' dates. A group
++  // with no documents yet counts nothing, so its activity keeps what was typed.
++  // Data Overall may still type over a week: the LATEST CHANGE WINS, so a
++  // typed figure holds while that week's documents give what they gave when it
++  // was typed, and the next change in Document Control takes the week back.
++  const fromRegister = registerActualByWeek(projectId, [
++    ...new Set(nodes.filter((n) => n.isLeaf && n.linkedCategoryId).map((n) => n.linkedCategoryId!)),
++  ]);
++  const overrides = linkOverrides(projectId);
++  const linkedTo = new Map(
++    nodes
++      .filter((n) => n.isLeaf && n.linkedCategoryId && fromRegister.has(n.linkedCategoryId))
++      .map((n) => [n.id, n.linkedCategoryId!])
++  );
++
+   const wbsItems: WbsItem[] = nodes.map((n) => ({
+     id: n.id,
+     parentId: n.parentId,
+@@ -154,7 +171,9 @@ export function buildProjectDashboardData(projectId: string): ProjectDashboardDa
+     vol: n.vol,
+     satuan: n.satuan,
+     order: n.order,
+-    progressMethod: legacyMethod(n.progressMethod),
++    // A leaf that follows Document Control is read as a typed percent whose
++    // figure is the register's (below); its own method stays stored, untouched.
++    progressMethod: linkedTo.has(n.id) ? 'lumpsum' : legacyMethod(n.progressMethod),
+     milestones: msByNode.get(n.id),
+     // The answer to "what kind of work is this?". Written by
+     // `setWorkKindSqlite` since the question existed and never read back here,
+@@ -282,6 +301,22 @@ export function buildProjectDashboardData(projectId: string): ProjectDashboardDa
+     };
+   });
+ 
++  // A linked activity is answered every week, by the register: nobody can fill
++  // it in here, so it must not sit in Fill in as due.
++  for (const leafId of linkedTo.keys()) {
++    for (const w of weekRows) {
++      changeLog.push({
++        id: `register:${leafId}:${w.weekNo}`,
++        leafId,
++        week: w.weekNo,
++        field: 'cumProgressPct',
++        oldValue: 0,
++        newValue: 0,
++        at: '',
++      });
++    }
++  }
++
+   // The last week anybody recorded anything. The S-curve draws its actual line
+   // up to here and stops — a flat line running to week 60 would claim the
+   // project stalled, when in truth nobody has filed those weeks yet.
+@@ -307,7 +342,12 @@ export function buildProjectDashboardData(projectId: string): ProjectDashboardDa
+       if (fresh !== undefined) carried.set(node.id, fresh);
+       const freshMs = recordedMs?.get(node.id);
+       if (freshMs !== undefined) carriedMs.set(node.id, freshMs);
+-      const held = carried.get(node.id);
++      const linkedCat = linkedTo.get(node.id);
++      const docs = linkedCat ? fromRegister.get(linkedCat)?.get(w.weekNo) ?? 0 : 0;
++      const over = linkedCat ? overrides.get(node.id)?.get(w.weekNo) : undefined;
++      const held = linkedCat
++        ? { pct: stillOverrides(over, docs) ? over!.typed : docs, qtyDone: null, source: undefined }
++        : carried.get(node.id);
+       const d = dates.get(node.id);
+       // A week somebody planned by hand wins; every other week follows the dates.
+       const typed = typedPlan.get(node.id)?.[w.weekNo];
+@@ -320,7 +360,7 @@ export function buildProjectDashboardData(projectId: string): ProjectDashboardDa
+               ? (node.bobot ?? 0) * leafPlanFraction(d.startDate, d.finishDate, w.endDate)
+               : 0,
+         ...(held?.qtyDone != null ? { qtyDone: held.qtyDone } : {}),
+-        ...(carriedMs.has(node.id) ? { milestonesDone: carriedMs.get(node.id) } : {}),
++        ...(!linkedCat && carriedMs.has(node.id) ? { milestonesDone: carriedMs.get(node.id) } : {}),
+         ...(held?.source ? { source: held.source } : {}),
+       };
+     }
+diff --git a/lib/doc-actions.ts b/lib/doc-actions.ts
+index b0f566b..809b13c 100644
+--- a/lib/doc-actions.ts
++++ b/lib/doc-actions.ts
+@@ -11,6 +11,9 @@ import type { StatusWhere } from './register-status';
+ import { isAddedCode, parseCodes } from './register-settings';
+ import { writeDraft, type DraftGroup } from './register-seed';
+ import type { DocStage, RegisterKind } from './schema';
++import { EDL_MODE, getEdlFollow, planChangesOf, planEngineeringTree } from './register';
++import { addRowAction } from './sheet-structure';
++import { setLeafKind } from './kind-plan';
+ 
+ /**
+  * The register's write path — the thing item 15 exists for.
+@@ -88,6 +91,10 @@ function refreshRegister() {
+   // into the static shell (see lib/sqlite.ts), so nothing here carries a cache
+   // tag to expire — the route itself is what has to be rebuilt.
+   revalidatePath('/dokumen', 'layout');
++  // Engineering in Data Overall can follow a group here, so every weekly
++  // figure and the dashboard read these documents too.
++  revalidatePath('/weekly', 'layout');
++  revalidatePath('/');
+ }
+ 
+ /* ------------------------------------------------------------ one stage */
+@@ -415,7 +422,11 @@ export async function addFromDraft(input: {
+ }): Promise<ActionResult> {
+   await beforeWrite();
+   try {
++    const edlIds = () => db.select({ id: schema.docCategories.id }).from(schema.docCategories)
++      .where(and(eq(schema.docCategories.projectId, input.projectId), eq(schema.docCategories.register, 'edl'))).all().map((c) => c.id);
++    const before = input.register === 'edl' && getEdlFollow(input.projectId).follows ? new Set(edlIds()) : null;
+     const written = writeDraft(input);
++    if (before) await planNewDisciplines(input.projectId, before);
+     refreshRegister();
+     return { ok: true, changed: written.documents + written.updated };
+   } catch (err) {
+@@ -620,7 +631,12 @@ export async function deleteCategory(input: {
+       .where(eq(schema.docCategories.parentId, category.id)).all();
+     if (children.length > 0) throw new Error('Delete the groups inside it first');
+ 
+-    db.delete(schema.docCategories).where(eq(schema.docCategories.id, category.id)).run();
++    db.transaction((tx) => {
++      // An activity following this group goes back to what was typed for it.
++      tx.update(schema.wbsNodes).set({ linkedCategoryId: null })
++        .where(eq(schema.wbsNodes.linkedCategoryId, category.id)).run();
++      tx.delete(schema.docCategories).where(eq(schema.docCategories.id, category.id)).run();
++    });
+     refreshRegister();
+     return { ok: true, changed: 1 };
+   } catch (err) {
+@@ -661,7 +677,7 @@ export async function editSavedHeadings(input: {
+       }
+       if (ids.length > 0) {
+         tx.update(schema.wbsNodes)
+-          .set({ progressMethod: 'lumpsum', linkedCategoryId: null, linkedStage: null })
++          .set({ linkedCategoryId: null, linkedStage: null })
+           .where(inArray(schema.wbsNodes.linkedCategoryId, ids)).run();
+         tx.delete(schema.documents).where(inArray(schema.documents.categoryId, ids)).run();
+         tx.delete(schema.docCategories).where(inArray(schema.docCategories.id, ids)).run();
+@@ -685,6 +701,189 @@ function categoryCode(name: string, taken: Set<string>): string {
+   return code;
+ }
+ 
++/**
++ * Every heading and activity of the plan's engineering with no discipline gets
++ * one, nested as in Projects and linked (`planEngineeringTree`). A free
++ * discipline of the same name under the same parent is linked rather than made
++ * twice. Nothing moves in Data Overall until a discipline holds a document
++ * (`registerActualByWeek` counts only groups with documents).
++ */
++function linkPlanEngineering(projectId: string, only?: Set<string>): void {
++  const nodes = db.select().from(schema.wbsNodes).where(eq(schema.wbsNodes.projectId, projectId)).all();
++  const cats = db.select().from(schema.docCategories)
++    .where(and(eq(schema.docCategories.projectId, projectId), eq(schema.docCategories.register, 'edl'))).all();
++  const catIds = new Set(cats.map((c) => c.id));
++  const tree = planEngineeringTree(nodes);
++  const catOf = new Map(tree.flatMap(({ node }) =>
++    node.linkedCategoryId && catIds.has(node.linkedCategoryId) ? [[node.id, node.linkedCategoryId] as const] : []));
++  const used = new Set(nodes.map((n) => n.linkedCategoryId).filter(Boolean));
++  const codes = new Set(cats.map((c) => c.code));
++  let order = cats.reduce((a, c) => Math.max(a, c.order), -1);
++
++  db.transaction((tx) => {
++    for (const { node, parentId } of tree) {
++      if (catOf.has(node.id) || (only && !only.has(node.id))) continue;
++      const parentCat = parentId ? catOf.get(parentId) ?? null : null;
++      const name = node.deskripsi.trim();
++      let id = cats.find((c) => (c.parentId ?? null) === parentCat && c.name.toLowerCase() === name.toLowerCase() && !used.has(c.id))?.id;
++      if (!id) {
++        id = randomUUID();
++        const code = categoryCode(name, codes);
++        codes.add(code);
++        order += 1;
++        tx.insert(schema.docCategories).values({
++          id, projectId, register: 'edl', parentId: parentCat, code, name, order,
++        }).run();
++      }
++      catOf.set(node.id, id);
++      used.add(id);
++      tx.update(schema.wbsNodes).set({ linkedCategoryId: id }).where(eq(schema.wbsNodes.id, node.id)).run();
++    }
++  });
++}
++
++/**
++ * A MAIN discipline made in Document Control while the EDL follows the plan is
++ * added to Projects as an Engineering activity and linked, so Data Overall
++ * counts its documents (2 Dec 2026, "nambah di edl nambah juga di projects").
++ * It goes after the last of the plan's engineering, beside it, through the
++ * planner's own Add row (dates and weights as any new row: no budget yet). A
++ * sub-discipline stays Document Control's and counts towards its parent. The
++ * new activity is written into the plan as taken in, so the banner never
++ * offers it as a change.
++ */
++async function planNewDisciplines(projectId: string, before: Set<string>): Promise<void> {
++  const fresh = db.select().from(schema.docCategories)
++    .where(and(eq(schema.docCategories.projectId, projectId), eq(schema.docCategories.register, 'edl'))).all()
++    .filter((c) => !c.parentId && !before.has(c.id)).sort((a, b) => a.order - b.order);
++  for (const c of fresh) {
++    const tree = planEngineeringTree(db.select().from(schema.wbsNodes).where(eq(schema.wbsNodes.projectId, projectId)).all());
++    const anchor = tree.filter((t) => t.parentId === null).at(-1)?.node.id ?? null;
++    const row = await addRowAction(projectId, { afterNodeId: anchor, name: c.name });
++    if (!row.ok || !row.newId) throw new Error(row.ok ? `${c.name} could not be added to Projects` : row.error);
++    setLeafKind(row.newId, c.name, 'engineering');
++    db.update(schema.wbsNodes).set({ linkedCategoryId: c.id }).where(eq(schema.wbsNodes.id, row.newId)).run();
++    const mode = getEdlFollow(projectId);
++    db.insert(schema.auditLog).values({
++      id: randomUUID(), projectId, entityType: EDL_MODE, entityId: projectId, at: new Date().toISOString(),
++      newValue: JSON.stringify({
++        follows: true, fromPlan: [...mode.fromPlan, c.id], was: mode.was,
++        names: { ...(mode.names ?? {}), [row.newId]: c.name.trim() },
++        parents: { ...(mode.parents ?? {}), [row.newId]: null },
++      }),
++    }).run();
++  }
++}
++
++/** Writes the EDL's mode, with the disciplines the plan's engineering holds now. */
++function writeEdlMode(projectId: string, follows: boolean, was: Record<string, string> = {}): void {
++  const tree = follows ? planEngineeringTree(db.select().from(schema.wbsNodes).where(eq(schema.wbsNodes.projectId, projectId)).all()) : [];
++  const fromPlan = tree.flatMap(({ node }) => (node.linkedCategoryId ? [node.linkedCategoryId] : []));
++  // The plan as taken in, so only a later change IN PROJECTS is offered.
++  const names = Object.fromEntries(tree.map(({ node }) => [node.id, node.deskripsi.trim()]));
++  const parents = Object.fromEntries(tree.map(({ node, parentId }) => [node.id, parentId]));
++  db.insert(schema.auditLog).values({
++    id: randomUUID(), projectId, entityType: EDL_MODE, entityId: projectId,
++    newValue: JSON.stringify({ follows, fromPlan, was, names, parents }), at: new Date().toISOString(),
++  }).run();
++}
++
++/**
++ * The EDL follows the plan's engineering, or keeps its own disciplines
++ * (2 Dec 2026). Following makes one discipline per engineering activity and
++ * links each, so its documents give that activity's percent in Data Overall.
++ * Stopping unlinks every one: Data Overall goes back to what was typed, and no
++ * discipline or document is removed.
++ */
++export async function setEdlFollow(input: { projectId: string; follows: boolean }): Promise<ActionResult> {
++  await beforeWrite();
++  try {
++    const ids = db.select({ id: schema.docCategories.id }).from(schema.docCategories)
++      .where(and(eq(schema.docCategories.projectId, input.projectId), eq(schema.docCategories.register, 'edl')))
++      .all().map((c) => c.id);
++    let was: Record<string, string> = {};
++    if (input.follows) {
++      // Back to following: each row takes back the discipline it had, even if
++      // it was renamed meanwhile, before anything is matched by name.
++      const prior = getEdlFollow(input.projectId).was;
++      const live = new Set(ids);
++      const engineering = new Set(planEngineeringTree(db.select().from(schema.wbsNodes)
++        .where(eq(schema.wbsNodes.projectId, input.projectId)).all()).map((t) => t.node.id));
++      const taken = new Set(db.select({ c: schema.wbsNodes.linkedCategoryId }).from(schema.wbsNodes)
++        .where(eq(schema.wbsNodes.projectId, input.projectId)).all().map((r) => r.c).filter(Boolean));
++      db.transaction((tx) => {
++        for (const [nodeId, catId] of Object.entries(prior)) {
++          if (!engineering.has(nodeId) || !live.has(catId) || taken.has(catId)) continue;
++          taken.add(catId);
++          tx.update(schema.wbsNodes).set({ linkedCategoryId: catId })
++            .where(and(eq(schema.wbsNodes.id, nodeId), eq(schema.wbsNodes.projectId, input.projectId))).run();
++        }
++      });
++      linkPlanEngineering(input.projectId);
++    } else if (ids.length) {
++      // Remembered, so following again gives every row its own discipline back.
++      was = Object.fromEntries(db.select().from(schema.wbsNodes)
++        .where(and(eq(schema.wbsNodes.projectId, input.projectId), inArray(schema.wbsNodes.linkedCategoryId, ids))).all()
++        .map((n) => [n.id, n.linkedCategoryId!]));
++      db.update(schema.wbsNodes).set({ linkedCategoryId: null })
++        .where(and(eq(schema.wbsNodes.projectId, input.projectId), inArray(schema.wbsNodes.linkedCategoryId, ids))).run();
++    }
++    writeEdlMode(input.projectId, input.follows, was);
++    refreshRegister();
++    return { ok: true, changed: 1 };
++  } catch (err) {
++    return fail(err);
++  }
++}
++
++/**
++ * Takes in what changed in the plan's engineering (`planChangesOf`), once
++ * Document Control said Update: new activities get their discipline, renamed
++ * ones rename it, and a discipline whose activity left the plan is removed
++ * only while it is empty. One that holds documents stays, unlinked, for the
++ * team to decide.
++ */
++export async function applyPlanChanges(input: { projectId: string }): Promise<ActionResult> {
++  await beforeWrite();
++  try {
++    const changes = planChangesOf(input.projectId);
++    if (!changes) throw new Error('This EDL keeps its own disciplines');
++    // Only what is new in Projects: a discipline Document Control removed stays removed.
++    linkPlanEngineering(input.projectId, new Set(changes.added.map((a) => a.nodeId)));
++    const moved = new Set(changes.moved.map((m) => m.categoryId));
++    db.transaction((tx) => {
++      for (const r of changes.renamed) {
++        tx.update(schema.docCategories).set({ name: r.to }).where(eq(schema.docCategories.id, r.categoryId)).run();
++      }
++      // Nesting follows the plan's, read after the new disciplines exist.
++      const nodes = tx.select().from(schema.wbsNodes).where(eq(schema.wbsNodes.projectId, input.projectId)).all();
++      const catOfNode = new Map(nodes.map((n) => [n.id, n.linkedCategoryId]));
++      for (const { node, parentId } of planEngineeringTree(nodes)) {
++        if (!node.linkedCategoryId || !moved.has(node.linkedCategoryId)) continue;
++        tx.update(schema.docCategories).set({ parentId: parentId ? catOfNode.get(parentId) ?? null : null })
++          .where(eq(schema.docCategories.id, node.linkedCategoryId)).run();
++      }
++      // Deepest first, so an emptied heading can go after its children.
++      const depth = (id: string): number => {
++        const c = tx.select().from(schema.docCategories).where(eq(schema.docCategories.id, id)).all()[0];
++        return c?.parentId ? 1 + depth(c.parentId) : 0;
++      };
++      for (const r of [...changes.removed].sort((x, y) => depth(y.categoryId) - depth(x.categoryId))) {
++        tx.update(schema.wbsNodes).set({ linkedCategoryId: null }).where(eq(schema.wbsNodes.linkedCategoryId, r.categoryId)).run();
++        const children = tx.select().from(schema.docCategories).where(eq(schema.docCategories.parentId, r.categoryId)).all();
++        if (r.documents === 0 && children.length === 0) {
++          tx.delete(schema.docCategories).where(eq(schema.docCategories.id, r.categoryId)).run();
++        }
++      }
++    });
++    writeEdlMode(input.projectId, true);
++    refreshRegister();
++    return { ok: true, changed: changes.added.length + changes.renamed.length + changes.moved.length + changes.removed.length };
++  } catch (err) {
++    return fail(err);
++  }
++}
++
+ export async function addCategory(input: {
+   projectId: string; register: RegisterKind; name: string; parentId: string | null;
+ }): Promise<ActionResult> {
+@@ -764,66 +963,3 @@ export async function deleteDocument(input: {
+     return fail(err);
+   }
+ }
+-
+-/* ----------------------------------------------------- linking to the WBS */
+-
+-export interface LinkInput {
+-  projectId: string;
+-  /** The discipline branch — `Detail Engineering › Electrical`. */
+-  nodeId: string;
+-  categoryId: string;
+-  on: boolean;
+-}
+-
+-/**
+- * Point a discipline's engineering leaves at the register, or take them back.
+- *
+- * Nothing is copied. The leaf's method becomes `linked` and it names the
+- * category it reads; the percentage is worked out when it is asked for. So the
+- * switch is reversible at no cost — turning it off restores exactly the figures
+- * that were there before, because they were never overwritten. That matters
+- * here more than anywhere: this register is thirty weeks older than the report
+- * it would feed, so the switch is off until a register of the same vintage
+- * arrives.
+- */
+-export async function setDisciplineLink(input: LinkInput): Promise<ActionResult> {
+-  await beforeWrite();
+-  try {
+-    const leaves = db.select().from(schema.wbsNodes)
+-      .where(and(eq(schema.wbsNodes.parentId, input.nodeId), eq(schema.wbsNodes.isLeaf, true)))
+-      .all();
+-    if (leaves.length === 0) throw new Error('This discipline has no engineering leaves');
+-
+-    const category = db.select().from(schema.docCategories)
+-      .where(and(
+-        eq(schema.docCategories.id, input.categoryId),
+-        eq(schema.docCategories.projectId, input.projectId),
+-      )).all()[0];
+-    if (!category) throw new Error('Register category not found');
+-
+-    let changed = 0;
+-    db.transaction((tx) => {
+-      for (const leaf of leaves) {
+-        const stage = leaf.deskripsi.trim().toUpperCase().replace('-', '_') as DocStage;
+-        if (!(STAGE_ORDER as DocStage[]).includes(stage)) continue;
+-
+-        tx.update(schema.wbsNodes)
+-          .set(input.on
+-            ? { progressMethod: 'linked', linkedCategoryId: category.id, linkedStage: stage }
+-            // Back to how the workbook measured it. The stored weekly figures
+-            // were never touched, so they are still exactly what they were.
+-            : { progressMethod: 'lumpsum', linkedCategoryId: null, linkedStage: null })
+-          .where(eq(schema.wbsNodes.id, leaf.id))
+-          .run();
+-        changed += 1;
+-      }
+-    });
+-
+-    refreshRegister();
+-    // The weekly report reads these leaves too.
+-    revalidatePath('/weekly', 'layout');
+-    return { ok: true, changed };
+-  } catch (err) {
+-    return fail(err);
+-  }
+-}
+diff --git a/lib/kind-plan.ts b/lib/kind-plan.ts
+index 66080aa..7dc46bb 100644
+--- a/lib/kind-plan.ts
++++ b/lib/kind-plan.ts
+@@ -107,6 +107,13 @@ export function applyKindInPlan(
+   return [nodeId, ...reach];
+ }
+ 
++/** A leaf made from outside the planner (an EDL discipline) takes a kind as the plan gives it. */
++export function setLeafKind(nodeId: string, name: string, kindId: string): void {
++  const kind = BUILT_IN_KINDS.find((k) => k.id === kindId);
++  if (!kind) throw new Error('Unknown kind of work');
++  writeLeaf(nodeId, name, kind.id, shapeOf(name, kind));
++}
++
+ /**
+  * A new row under a heading takes the nearest heading's kind. A construction
+  * row's part is never guessed from its siblings: nobody has said it yet, so
+diff --git a/lib/progress-sqlite.ts b/lib/progress-sqlite.ts
+index 0119e9d..a4d706e 100644
+--- a/lib/progress-sqlite.ts
++++ b/lib/progress-sqlite.ts
+@@ -34,6 +34,7 @@ import type { FieldProgressUpdate } from './mutations';
+ import type { LeafSnapshot, Milestone, ProgressMethod, WbsItem } from './types';
+ import { cascade, type WeekEvidence } from './week-log';
+ import { parsePlanWeeks } from './plan-curve';
++import { DC_OVERRIDE, registerActualByWeek } from './register';
+ 
+ type Writer = Pick<typeof db, 'update' | 'insert' | 'delete'>;
+ 
+@@ -236,6 +237,7 @@ export function markNoProgressSqlite(projectId: string, weekNo: number, leafIds:
+       if (!item || item.projectId !== projectId) continue;
+       const snap = standingAt(projectId, leafId, weekNo);
+       writeSnapshot(tx, week.id, item, syncLeafSnapshot(item, snap), at);
++
+     }
+   });
+ }
+@@ -269,6 +271,19 @@ export function saveWeekUpdatesSqlite(
+       // would see the OLD value (never 'manual'), and a percent typed through
+       // the escape hatch would be silently recomputed away on this store.
+       writeSnapshot(tx, week.id, item, syncLeafSnapshot(item, snap), at);
++
++      // An activity that follows Document Control: remember what the documents
++      // gave for this week as it was typed over, so the next change there can
++      // take the week back (latest change wins, lib/dashboard-db.ts).
++      const cat = db.select({ c: schema.wbsNodes.linkedCategoryId }).from(schema.wbsNodes)
++        .where(eq(schema.wbsNodes.id, nodeId)).all()[0]?.c;
++      const seen = cat ? registerActualByWeek(projectId, [cat]).get(cat)?.get(weekNo) : undefined;
++      if (seen !== undefined) {
++        tx.insert(schema.auditLog).values({
++          id: crypto.randomUUID(), projectId, entityType: DC_OVERRIDE, entityId: nodeId,
++          field: String(weekNo), oldValue: String(snap.cumProgressPct), newValue: String(seen), at,
++        }).run();
++      }
+     }
+   });
+ }
+diff --git a/lib/register-shared.ts b/lib/register-shared.ts
+index 6813e1c..3fe2d80 100644
+--- a/lib/register-shared.ts
++++ b/lib/register-shared.ts
+@@ -405,6 +405,46 @@ export interface EngineeringBridge {
+   documents: number;
+ }
+ 
++/**
++ * Data Overall ↔ Document Control (2 Dec 2026): an engineering activity can
++ * take its percent from one EDL group. The link is `wbs_nodes.linked_category_id`;
++ * the activity's own method is left alone, so unlinking gives back exactly what
++ * was typed. Both screens read these three lists, so they show the same link.
++ */
++/**
++ * The last figure Data Overall typed over a linked activity, against what the
++ * documents give for that week now. `active` while the documents still give
++ * what they gave when it was typed: the latest change wins, either side.
++ */
++export interface LinkNote { week: number; typed: number; docs: number; active: boolean }
++
++/** What changed in the plan's engineering since the EDL last followed it. */
++export interface PlanChanges {
++  /** `children`: how many of its rows come with it, 0 for an activity. */
++  added: { nodeId: string; name: string; children: number }[];
++  renamed: { categoryId: string; from: string; to: string }[];
++  /** Indented or outdented in the plan: `under` is the new parent's name, null for the top. */
++  moved: { categoryId: string; name: string; under: string | null }[];
++  removed: { categoryId: string; name: string; documents: number }[];
++}
++
++export interface ActivityLinks {
++  /** The EDL follows the plan's engineering (set in Document Control's Setup). */
++  follows: boolean;
++  /** Headings and activities the plan's engineering holds, as the EDL would mirror them. */
++  planNodes: number;
++  /** While following: the groups a plan heading or activity is linked to. Named and removed in Projects only. */
++  planCats: string[];
++  /** While following: activities new in Projects that Document Control has not taken in yet. */
++  waiting: string[];
++  /** By leaf id: the group it follows. */
++  links: Record<string, { categoryId: string; label: string; documents: number; note?: LinkNote }>;
++  /** Every EDL group, with the activity it reports in, if any. */
++  groups: { id: string; label: string; documents: number; leafId: string | null }[];
++  /** Every engineering activity, with the group it follows, if any. */
++  activities: { id: string; code: string; name: string; categoryId: string | null }[];
++}
++
+ export interface DisciplineLink {
+   nodeId: string;
+   name: string;
+diff --git a/lib/register.ts b/lib/register.ts
+index 0d9f17d..51a9307 100644
+--- a/lib/register.ts
++++ b/lib/register.ts
+@@ -27,7 +27,7 @@
+  * Percentages are 0..100 throughout. Every read is synchronous — see the note
+  * at the top of `lib/sqlite.ts`.
+  */
+-import { and, eq, inArray } from 'drizzle-orm';
++import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+ 
+ import { db, schema } from './sqlite';
+ import {
+@@ -35,7 +35,7 @@ import {
+   type DocumentCard, type LogEvent, type Obstacle,
+   type ObstacleKind, type RegisterNode, type RegisterSummary, type StageReach,
+   type LinkStage, type Trend, type WeekPoint, type DisciplineLink,
+-  type EngineeringBridge, type Movement, type WeekMovement, type RegisterSource,
++  type EngineeringBridge, type Movement, type WeekMovement, type RegisterSource, type ActivityLinks, type LinkNote, type PlanChanges,
+ } from './register-shared';
+ import { kindOf, type ExistingNode, type OutlineNode } from './builder-model';
+ import { deriveInitial } from './initial';
+@@ -1177,6 +1177,250 @@ export function getEngineeringBridge(projectId: string, week?: number): Engineer
+   };
+ }
+ 
++/* ------------------------------------- Data Overall reads Document Control */
++
++/** Every category's documents, its sub-groups' included. */
++function subtreeDocsOf(loaded: Loaded, categoryId: string): DocumentRow[] {
++  const out = (loaded.docsByCategory.get(categoryId) ?? []).slice();
++  for (const c of loaded.categories) if (c.parentId === categoryId) out.push(...subtreeDocsOf(loaded, c.id));
++  return out;
++}
++
++/**
++ * The EDL group's percent at the end of every project week, the same
++ * `percentOf` Document Control prints. Past weeks are counted from the dates,
++ * so a linked activity's history is the register's, not what was typed.
++ */
++export function registerActualByWeek(projectId: string, categoryIds: string[]): Map<string, Map<number, number>> {
++  const out = new Map<string, Map<number, number>>();
++  if (categoryIds.length === 0) return out;
++  const loaded = loadRegister(projectId, 'edl');
++  if (!loaded) return out;
++  for (const id of categoryIds) {
++    // A group with no documents yet has nothing to count: it is left out, and
++    // the activity keeps what was typed until the first document arrives.
++    const docs = subtreeDocsOf(loaded, id);
++    if (docs.length === 0) continue;
++    const byWeek = new Map<number, number>();
++    for (const w of loaded.weeks) byWeek.set(w.weekNo, percentOf(docs, loaded, w.weekNo));
++    out.set(id, byWeek);
++  }
++  return out;
++}
++
++/*
++ * Two facts this feature keeps in `audit_log` rather than in a table of its
++ * own (a new table is a deployment question, see AGENTS.md):
++ *   edl_mode     whether the EDL follows the plan, and which disciplines it made
++ *   dc_override  a figure Data Overall typed over a linked activity, with what
++ *                the documents gave for that week at that moment
++ * Each is read latest-first. Rows are stamped with an ISO time so they order.
++ */
++export const EDL_MODE = 'edl_mode';
++export const DC_OVERRIDE = 'dc_override';
++
++/**
++ * Whether the EDL follows the plan's engineering, and the disciplines that made.
++ * `names` and `parents` are the plan as the EDL last took it in, so the
++ * banner offers only what changed IN PROJECTS since: Projects is the starting
++ * point and Document Control may rename, add and remove as it likes (2 Dec
++ * 2026, "projects itu hanya jadi acuan"). Null on a row written before them.
++ */
++export function getEdlFollow(projectId: string): {
++  follows: boolean; fromPlan: string[]; was: Record<string, string>;
++  names: Record<string, string> | null; parents: Record<string, string | null> | null;
++} {
++  const row = db.select().from(schema.auditLog)
++    .where(and(eq(schema.auditLog.projectId, projectId), eq(schema.auditLog.entityType, EDL_MODE)))
++    .orderBy(desc(schema.auditLog.at)).limit(1).all()[0];
++  if (!row?.newValue) return { follows: false, fromPlan: [], was: {}, names: null, parents: null };
++  const v = JSON.parse(row.newValue) as {
++    follows?: boolean; fromPlan?: string[]; was?: Record<string, string>;
++    names?: Record<string, string>; parents?: Record<string, string | null>;
++  };
++  return { follows: !!v.follows, fromPlan: v.fromPlan ?? [], was: v.was ?? {}, names: v.names ?? null, parents: v.parents ?? null };
++}
++
++type Override = { typed: number; seen: number; at: string };
++
++/** Data Overall's typed figures over linked activities, latest per leaf and week. */
++export function linkOverrides(projectId: string): Map<string, Map<number, Override>> {
++  const rows = db.select().from(schema.auditLog)
++    .where(and(eq(schema.auditLog.projectId, projectId), eq(schema.auditLog.entityType, DC_OVERRIDE)))
++    .orderBy(asc(schema.auditLog.at)).all();
++  const out = new Map<string, Map<number, Override>>();
++  for (const r of rows) {
++    const byWeek = out.get(r.entityId) ?? new Map<number, Override>();
++    byWeek.set(Number(r.field), { typed: Number(r.oldValue), seen: Number(r.newValue), at: r.at });
++    out.set(r.entityId, byWeek);
++  }
++  return out;
++}
++
++/** The documents have not moved since the figure was typed over them. */
++export const stillOverrides = (o: Override | undefined, docs: number | undefined): boolean =>
++  o !== undefined && docs !== undefined && Math.abs(o.seen - docs) < 1e-6;
++
++function latestNote(byWeek: Map<number, Override> | undefined, figures: Map<number, number> | undefined): LinkNote | undefined {
++  if (!byWeek || !figures) return undefined;
++  let best: [number, Override] | null = null;
++  for (const e of byWeek) if (!best || e[1].at > best[1].at) best = e;
++  if (!best) return undefined;
++  const [week, o] = best;
++  const docs = figures.get(week) ?? 0;
++  return { week, typed: o.typed, docs, active: stillOverrides(o, docs) };
++}
++
++type WbsRow = typeof schema.wbsNodes.$inferSelect;
++
++/**
++ * The plan's engineering as the EDL mirrors it (2 Dec 2026): every activity
++ * whose kind is Engineering, and every heading whose activities are ALL
++ * Engineering, nested exactly as in Projects. A heading that also holds other
++ * work (SPK-001 holding procurement and construction) is not taken; its
++ * engineering heading becomes a top discipline instead. Kinds on headings are
++ * not trusted, since a sub-heading is often left without one. Parents come
++ * before their children.
++ *
++ * The TOP engineering heading is left out, one level only: what sits in it
++ * becomes the EDL's main disciplines and anything deeper follows nested.
++ * "Procurement Material Solar" holding kuy and iuy gave the EDL a discipline
++ * that was only the plan's grouping ("judul utama g usah masuk"), so kuy and
++ * iuy are main disciplines, and Engineering > Process > activities gives
++ * Process with its activities under it.
++ */
++export function planEngineeringTree(nodes: WbsRow[]): { node: WbsRow; parentId: string | null }[] {
++  const kids = new Map<string | null, WbsRow[]>();
++  for (const n of [...nodes].sort((x, y) => x.order - y.order)) {
++    const list = kids.get(n.parentId) ?? [];
++    list.push(n);
++    kids.set(n.parentId, list);
++  }
++  const memo = new Map<string, boolean>();
++  const allEngineering = (n: WbsRow): boolean => {
++    if (memo.has(n.id)) return memo.get(n.id)!;
++    const children = kids.get(n.id) ?? [];
++    const v = n.isLeaf ? n.workKind === 'engineering' : children.length > 0 && children.every(allEngineering);
++    memo.set(n.id, v);
++    return v;
++  };
++  const out: { node: WbsRow; parentId: string | null }[] = [];
++  const walk = (parentId: string | null, mirroredParent: string | null, unwrapped: boolean) => {
++    for (const n of kids.get(parentId) ?? []) {
++      if (!allEngineering(n)) walk(n.id, null, false);
++      else if (mirroredParent === null && !unwrapped && !n.isLeaf) walk(n.id, null, true);
++      else {
++        out.push({ node: n, parentId: mirroredParent });
++        walk(n.id, n.id, unwrapped);
++      }
++    }
++  };
++  walk(null, null, false);
++  return out;
++}
++
++/**
++ * What the plan's engineering says now that the EDL does not yet (2 Dec 2026):
++ * headings or activities with no discipline, disciplines named differently,
++ * disciplines nested differently, and disciplines made from the plan whose row
++ * is gone. Document Control asks before applying any of it. Null while the EDL
++ * keeps its own disciplines.
++ */
++export function planChangesOf(projectId: string): PlanChanges | null {
++  const { follows, fromPlan, names, parents } = getEdlFollow(projectId);
++  if (!follows) return null;
++  const categories = db.select().from(schema.docCategories)
++    .where(and(eq(schema.docCategories.projectId, projectId), eq(schema.docCategories.register, 'edl'))).all();
++  const byId = new Map(categories.map((c) => [c.id, c]));
++  const nodes = db.select().from(schema.wbsNodes).where(eq(schema.wbsNodes.projectId, projectId)).all();
++  const nameOf = new Map(nodes.map((n) => [n.id, n.deskripsi.trim()]));
++  const tree = planEngineeringTree(nodes);
++  const docs = db.select({ categoryId: schema.documents.categoryId }).from(schema.documents)
++    .where(and(eq(schema.documents.projectId, projectId), eq(schema.documents.register, 'edl'))).all();
++  const count = (id: string): number =>
++    docs.filter((d) => d.categoryId === id).length + categories.filter((c) => c.parentId === id).reduce((a, c) => a + count(c.id), 0);
++
++  const catOf = new Map(tree.flatMap(({ node }) =>
++    node.linkedCategoryId && byId.has(node.linkedCategoryId) ? [[node.id, node.linkedCategoryId] as const] : []));
++  const kept = new Set(catOf.values());
++  return {
++    // New in Projects since the last Update; one Document Control removed is not offered back.
++    added: tree.filter(({ node }) => !catOf.has(node.id) && !(names && node.id in names))
++      .map(({ node }) => ({ nodeId: node.id, name: node.deskripsi.trim(), children: tree.filter((t) => t.parentId === node.id).length })),
++    renamed: tree.flatMap(({ node }) => {
++      const c = byId.get(catOf.get(node.id) ?? '');
++      // Renamed in the plan since the EDL took it in; a name changed here is the team's own.
++      // A mode row from before names were kept offers no rename until the next Update writes them.
++      const seen = names ? names[node.id] ?? c?.name : node.deskripsi.trim();
++      return c && seen !== node.deskripsi.trim() ? [{ categoryId: c.id, from: c.name, to: node.deskripsi.trim() }] : [];
++    }),
++    moved: tree.flatMap(({ node, parentId }) => {
++      const c = byId.get(catOf.get(node.id) ?? '');
++      if (!c) return [];
++      // Moved in Projects since the last Update, never where Document Control put it.
++      const same = parents
++        ? parents[node.id] === undefined || parents[node.id] === parentId
++        : (c.parentId ?? null) === (parentId ? catOf.get(parentId) ?? '?' : null);
++      return same ? [] : [{ categoryId: c.id, name: c.name, under: parentId ? nameOf.get(parentId) ?? null : null }];
++    }),
++    removed: fromPlan.filter((id) => byId.has(id) && !kept.has(id))
++      .map((id) => ({ categoryId: id, name: byId.get(id)!.name, documents: count(id) })),
++  };
++}
++
++/** The links between engineering activities and EDL groups, for both screens. */
++export function getActivityLinks(projectId: string): ActivityLinks {
++  const categories = db.select().from(schema.docCategories)
++    .where(and(eq(schema.docCategories.projectId, projectId), eq(schema.docCategories.register, 'edl')))
++    .all().sort((a, b) => a.order - b.order);
++  const documents = db.select({ categoryId: schema.documents.categoryId }).from(schema.documents)
++    .where(and(eq(schema.documents.projectId, projectId), eq(schema.documents.register, 'edl'))).all();
++  const own = new Map<string, number>();
++  for (const d of documents) own.set(d.categoryId, (own.get(d.categoryId) ?? 0) + 1);
++  const count = (id: string): number =>
++    (own.get(id) ?? 0) + categories.filter((c) => c.parentId === id).reduce((a, c) => a + count(c.id), 0);
++  const byId = new Map(categories.map((c) => [c.id, c]));
++  const labelOf = (c: CategoryRow) => {
++    const parent = c.parentId ? byId.get(c.parentId) : undefined;
++    return parent ? `${parent.name} · ${c.name}` : c.name;
++  };
++
++  const leaves = db.select().from(schema.wbsNodes)
++    .where(and(eq(schema.wbsNodes.projectId, projectId), eq(schema.wbsNodes.isLeaf, true)))
++    .all().sort((a, b) => a.order - b.order);
++  const linkedBy = new Map<string, string>();
++  const links: ActivityLinks['links'] = {};
++  const figures = registerActualByWeek(projectId, [...new Set(leaves.map((l) => l.linkedCategoryId).filter((x): x is string => !!x && byId.has(x)))]);
++  const overrides = linkOverrides(projectId);
++  for (const l of leaves) {
++    const c = l.linkedCategoryId ? byId.get(l.linkedCategoryId) : undefined;
++    if (!c) continue;
++    linkedBy.set(c.id, l.id);
++    links[l.id] = { categoryId: c.id, label: labelOf(c), documents: count(c.id), note: latestNote(overrides.get(l.id), figures.get(c.id)) };
++  }
++
++  // Parents before their sub-groups, so the picker reads as the register does.
++  const ordered: CategoryRow[] = [];
++  const walk = (parentId: string | null) => {
++    for (const c of categories) if (c.parentId === parentId) { ordered.push(c); walk(c.id); }
++  };
++  walk(null);
++
++  const follows = getEdlFollow(projectId).follows;
++  const plan = planEngineeringTree(db.select().from(schema.wbsNodes).where(eq(schema.wbsNodes.projectId, projectId)).all());
++  return {
++    follows,
++    planNodes: plan.length,
++    planCats: follows ? plan.map((p) => p.node.linkedCategoryId).filter((c): c is string => !!c && byId.has(c)) : [],
++    waiting: follows ? planChangesOf(projectId)?.added.map((a) => a.nodeId) ?? [] : [],
++    links,
++    groups: ordered.map((c) => ({ id: c.id, label: labelOf(c), documents: count(c.id), leafId: linkedBy.get(c.id) ?? null })),
++    activities: leaves
++      .filter((l) => l.workKind === 'engineering' || links[l.id])
++      .map((l) => ({ id: l.id, code: l.wbsCode, name: l.deskripsi, categoryId: links[l.id]?.categoryId ?? null })),
++  };
++}
++
+ /**
+  * Every week number that exists in any project's register.
+  *
+diff --git a/scripts/_press-activity-link.mjs b/scripts/_press-activity-link.mjs
+new file mode 100644
+index 0000000..a59f4b5
+--- /dev/null
++++ b/scripts/_press-activity-link.mjs
+@@ -0,0 +1,130 @@
++/** Press the Data Overall ↔ Document Control link the way a person does:
++ *  open an engineering activity, Follow a group, see the figure and the same
++ *  link on the group in Document Control, then Unlink. Leaves the database as
++ *  it found it.
++ *    node scripts/_press-activity-link.mjs [width] [height] [outDir]
++ *  PRESS_BASE picks the server. Signs in with a ten-minute session in
++ *  data/auth.json and removes it. Exits 1 on any failed expectation. */
++import { existsSync, readFileSync, writeFileSync } from 'node:fs';
++import { randomBytes } from 'node:crypto';
++import Database from 'better-sqlite3';
++import puppeteer from 'puppeteer-core';
++
++const B = process.env.PRESS_BASE || 'http://localhost:3211';
++const W = Number(process.argv[2] || 1440);
++const H = Number(process.argv[3] || 900);
++const OUT = process.argv[4] || '.';
++const PROJECT = 'pdemo-merbau';
++const WEEK = 36;
++const LEAF = 'Process Design Basis & PFD';
++const GROUP = 'Process';
++
++const AUTH = 'data/auth.json';
++const token = randomBytes(32).toString('base64url');
++const editAuth = (fn) => {
++  const doc = JSON.parse(readFileSync(AUTH, 'utf8'));
++  fn(doc);
++  writeFileSync(AUTH, JSON.stringify(doc));
++};
++editAuth((d) => (d.sessions[token] = { id: d.accounts[0].id, exp: Date.now() + 600_000 }));
++
++const db = new Database('data/report.db', { readonly: true });
++const leaf = db.prepare('select id from wbs_nodes where project_id = ? and deskripsi = ?').get(PROJECT, LEAF);
++const group = db.prepare("select id from doc_categories where project_id = ? and register = 'edl' and name = ?").get(PROJECT, GROUP);
++db.close();
++
++let failed = 0;
++const check = (ok, what) => {
++  if (!ok) failed++;
++  console.log(ok ? '  ok  ' : '  FAIL', what);
++};
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++
++const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(existsSync);
++const b = await puppeteer.launch({ executablePath: exe, headless: true });
++try {
++  const p = await b.newPage();
++  const mobile = W < 600;
++  await p.setViewport({ width: W, height: H, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile });
++  await p.setCookie({ name: 'lucille_session', value: token, url: B }, { name: 'figtries_open_project', value: PROJECT, url: B });
++  const errors = [];
++  p.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
++  p.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
++  const dialogText = () => p.evaluate(() => document.querySelector('[role=dialog]')?.innerText ?? '');
++  const shot = (name) => p.screenshot({ path: `${OUT}/${name}-${W}.png` });
++  const pressButton = async (label) => {
++    const i = await p.$$eval('[role=dialog] button', (bs, l) => bs.findIndex((x) => x.textContent.trim() === l), label);
++    if (i < 0) throw new Error(`no "${label}" button`);
++    await (await p.$$('[role=dialog] button'))[i].click();
++  };
++
++  const openPanel = async () => {
++    await p.goto(`${B}/weekly/${WEEK}/overall?item=${encodeURIComponent(leaf.id)}`, { waitUntil: 'load', timeout: 90000 });
++    await p.waitForSelector('[role=dialog]', { timeout: 30000 });
++    await sleep(900);
++  };
++
++  await openPanel();
++  check((await dialogText()).includes('Document Control'), 'panel offers Document Control');
++  await shot('1-panel-typed');
++
++  await p.select('select[aria-label="Document Control group"]', group.id);
++  await sleep(200);
++  await shot('2-panel-picked');
++  await pressButton('Follow');
++  await p.waitForFunction(() => document.querySelector('[role=dialog]')?.innerText.includes('Follows Document Control'), { timeout: 20000 })
++    .then(() => check(true, 'Follow links it'), () => check(false, 'Follow links it'));
++  await sleep(600);
++  const linkedText = await dialogText();
++  check(!/\bSave\b/.test(linkedText), 'Save steps aside while linked');
++  console.log('     panel says:', linkedText.split('\n').filter((l) => /%|Follows|document/.test(l)).slice(0, 4).join(' | '));
++  await shot('3-panel-linked');
++
++  await p.goto(`${B}/dokumen/${WEEK}/data`, { waitUntil: 'load', timeout: 90000 });
++  await sleep(1500);
++  const body = await p.evaluate(() => document.body.innerText);
++  check(body.includes(`In Data Overall · ${LEAF}`), 'the group in Document Control shows the same link');
++  const groupPct = await p.evaluate((name) => {
++    const h = [...document.querySelectorAll('span')].find((s) => s.textContent.trim() === name);
++    const row = h?.closest('div.relative');
++    return row?.innerText.match(/([\d.]+)%/)?.[1] ?? null;
++  }, GROUP);
++  check(groupPct !== null && linkedText.includes(`${groupPct}%`), `Data Overall shows the group's own figure (${groupPct}%)`);
++  await shot('4-dokumen-linked');
++
++  await openPanel();
++  await pressButton('Unlink');
++  await p.waitForFunction(() => document.querySelector('select[aria-label="Document Control group"]'), { timeout: 20000 })
++    .then(() => check(true, 'Unlink gives the typed figure back'), () => check(false, 'Unlink gives the typed figure back'));
++
++  // The same link, made from the other side: the group's ⋯ menu.
++  const fromMenu = async (value) => {
++    await p.goto(`${B}/dokumen/${WEEK}/data`, { waitUntil: 'load', timeout: 90000 });
++    await sleep(1200);
++    await p.click(`button[aria-label="More for ${GROUP}"]`);
++    await sleep(300);
++    const items = await p.$$('button');
++    for (const it of items) if ((await it.evaluate((x) => x.textContent.trim())) === 'Report in Data Overall') { await it.click(); break; }
++    await p.waitForSelector('select[aria-label="Data Overall activity"]', { timeout: 5000 });
++    await p.select('select[aria-label="Data Overall activity"]', value);
++    if (value) await shot('5-dokumen-menu');
++    for (const it of await p.$$('button')) if ((await it.evaluate((x) => x.textContent.trim())) === 'Save') { await it.click(); break; }
++  };
++  await fromMenu(leaf.id);
++  await p.waitForFunction((t) => document.body.innerText.includes(t), { timeout: 20000 }, `In Data Overall · ${LEAF}`)
++    .then(() => check(true, 'Document Control menu links it'), () => check(false, 'Document Control menu links it'));
++  await fromMenu('');
++  await p.waitForFunction((t) => !document.body.innerText.includes(t), { timeout: 20000 }, `In Data Overall · ${LEAF}`)
++    .then(() => check(true, 'Document Control menu unlinks it'), () => check(false, 'Document Control menu unlinks it'));
++
++  check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' / ') : ''}`);
++} finally {
++  await b.close();
++  editAuth((d) => delete d.sessions[token]);
++  const after = new Database('data/report.db', { readonly: true });
++  const left = after.prepare('select linked_category_id c from wbs_nodes where id = ?').get(leaf.id).c;
++  after.close();
++  check(left === null, 'database left as found');
++}
++console.log(failed ? `${failed} failed` : 'all ok');
++process.exit(failed ? 1 : 0);
+diff --git a/scripts/verify-activity-link.ts b/scripts/verify-activity-link.ts
+new file mode 100644
+index 0000000..406c4e9
+--- /dev/null
++++ b/scripts/verify-activity-link.ts
+@@ -0,0 +1,193 @@
++/**
++ * An engineering activity that follows a Document Control group reads that
++ * group's register percent in EVERY week, nothing else moves, and unlinking
++ * gives back exactly what was typed (2 Dec 2026, spec
++ * docs/superpowers/specs/2026-12-02-data-overall-links-document-control-design.md).
++ *
++ * Run: node --import ./scripts/ts-resolve.mjs scripts/verify-activity-link.ts
++ */
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { copyDbFixture } from './db-fixture.ts';
++
++const work = join(tmpdir(), `activity-link-${Date.now()}.db`);
++copyDbFixture('data/report.db', work);
++process.env.REPORT_DB_PATH = work;
++
++const { sqlite } = await import('../lib/sqlite.ts');
++const { buildProjectDashboardData } = await import('../lib/dashboard-db.ts');
++const { registerActualByWeek, getActivityLinks, planChangesOf, planEngineeringTree, EDL_MODE } = await import('../lib/register.ts');
++const { db: orm, schema } = await import('../lib/sqlite.ts');
++const { eq } = await import('drizzle-orm');
++const { saveWeekUpdatesSqlite } = await import('../lib/progress-sqlite.ts');
++
++let failed = 0;
++const check = (label: string, ok: boolean, detail = '') => {
++  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}  ${detail}`);
++  if (!ok) failed += 1;
++};
++
++// A project with both an engineering leaf and an EDL group holding documents.
++const pick = sqlite.prepare(`
++  select w.project_id projectId, w.id leafId, c.id categoryId, c.name categoryName
++  from wbs_nodes w
++  join doc_categories c on c.project_id = w.project_id and c.register = 'edl'
++  where w.is_leaf = 1 and w.work_kind = 'engineering'
++    and exists (select 1 from documents d where d.category_id = c.id)
++  order by (select count(*) from documents d where d.category_id = c.id) desc
++  limit 1`).get() as { projectId: string; leafId: string; categoryId: string; categoryName: string } | undefined;
++if (!pick) throw new Error('No project with an engineering leaf and an EDL group with documents');
++const { projectId, leafId, categoryId } = pick;
++
++const figures = () =>
++  buildProjectDashboardData(projectId)!.db.weeks.map((w) => ({
++    week: w.week,
++    data: JSON.stringify(w.leafData),
++    pct: w.leafData[leafId].cumProgressPct,
++  }));
++const setLink = (id: string | null) =>
++  sqlite.prepare('update wbs_nodes set linked_category_id = ? where id = ?').run(id, leafId);
++
++const before = figures();
++
++setLink(categoryId);
++const expected = registerActualByWeek(projectId, [categoryId]).get(categoryId)!;
++const after = figures();
++check('every week reads the register',
++  after.every((w) => Math.abs(w.pct - (expected.get(w.week) ?? 0)) < 1e-9),
++  `${after.length} weeks, last ${after.at(-1)?.pct.toFixed(2)}%`);
++check('no other leaf moved', after.every((w, i) => {
++  const a = JSON.parse(w.data);
++  const b = JSON.parse(before[i].data);
++  delete a[leafId];
++  delete b[leafId];
++  return JSON.stringify(a) === JSON.stringify(b);
++}));
++
++const links = getActivityLinks(projectId);
++check('both screens see the same link',
++  links.links[leafId]?.categoryId === categoryId
++    && links.groups.find((g) => g.id === categoryId)?.leafId === leafId
++    && links.activities.find((a) => a.id === leafId)?.categoryId === categoryId);
++
++const db = buildProjectDashboardData(projectId)!.db;
++check('answered in every week, so Fill in never queues it',
++  db.weeks.every((w) => db.changeLog!.some((c) => c.leafId === leafId && c.week === w.week)));
++check('read as a typed percent while linked',
++  db.wbsItems.find((i) => i.id === leafId)?.progressMethod === 'lumpsum');
++
++// Latest change wins: Data Overall types over one week, then a document moves.
++const week = after.find((w) => w.pct > 1)?.week ?? after.at(-1)!.week;
++const docsThen = expected.get(week)!;
++const typed = Math.min(100, docsThen + 7.5);
++const weekId = (sqlite.prepare('select id from weeks where project_id = ? and week_no = ?').get(projectId, week) as { id: string }).id;
++const keptRows = sqlite.prepare('select * from leaf_progress where node_id = ? and week_id = ?').all(leafId, weekId) as Record<string, unknown>[];
++saveWeekUpdatesSqlite(projectId, week, { [leafId]: { cumProgressPct: typed, source: 'manual' } });
++const typedWeek = figures().find((w) => w.week === week)!.pct;
++check('a figure typed in Data Overall wins for its week', Math.abs(typedWeek - typed) < 1e-9, `week ${week}: ${typedWeek.toFixed(2)}%`);
++check('the other weeks still read the register',
++  figures().every((w) => w.week === week || Math.abs(w.pct - (expected.get(w.week) ?? 0)) < 1e-9));
++const note = getActivityLinks(projectId).links[leafId]?.note;
++check('Document Control is told it was typed over', !!note && note.active && note.week === week && Math.abs(note.typed - typed) < 1e-9);
++
++// Document Control changes after: one document in the group is removed (a
++// fixture copy), which moves the group's percent in that week.
++const victim = sqlite.prepare(`
++  select d.id from documents d where d.category_id in (
++    with recursive t(id) as (select ? union all select c.id from doc_categories c join t on c.parent_id = t.id) select id from t)
++  order by d.id limit 1`).get(categoryId) as { id: string };
++sqlite.prepare('delete from documents where id = ?').run(victim.id);
++const docsNow = registerActualByWeek(projectId, [categoryId]).get(categoryId)!;
++const moved = Math.abs((docsNow.get(week) ?? 0) - docsThen) > 1e-6;
++const taken = figures().find((w) => w.week === week)!.pct;
++check('a later change in Document Control takes the week back',
++  moved && Math.abs(taken - (docsNow.get(week) ?? 0)) < 1e-9, `now ${taken.toFixed(2)}%`);
++const told = getActivityLinks(projectId).links[leafId]?.note;
++check('Data Overall is told Document Control changed after', !!told && !told.active && Math.abs(told.typed - typed) < 1e-9);
++sqlite.prepare("delete from audit_log where entity_type = 'dc_override' and entity_id = ?").run(leafId);
++sqlite.prepare('delete from leaf_progress where node_id = ? and week_id = ?').run(leafId, weekId);
++for (const r of keptRows) {
++  const cols = Object.keys(r);
++  sqlite.prepare(`insert into leaf_progress (${cols.join(',')}) values (${cols.map(() => '?').join(',')})`).run(...cols.map((c) => r[c]));
++}
++
++// Following the plan: a plan activity with no discipline, and a renamed one, are reported.
++const name = (sqlite.prepare('select deskripsi d from wbs_nodes where id = ?').get(leafId) as { d: string }).d;
++sqlite.prepare("insert into audit_log (id, project_id, entity_type, entity_id, new_value, at) values ('verify-mode', ?, ?, ?, ?, ?)")
++  .run(projectId, EDL_MODE, projectId, JSON.stringify({ follows: true, fromPlan: [categoryId], names: { [leafId]: name.trim() } }), new Date().toISOString());
++const catName = (sqlite.prepare('select name n from doc_categories where id = ?').get(categoryId) as { n: string }).n;
++sqlite.prepare('update doc_categories set name = ? where id = ?').run(catName + ' (our name)', categoryId);
++check('a discipline renamed in Document Control is not offered back', !planChangesOf(projectId)!.renamed.some((r) => r.categoryId === categoryId));
++sqlite.prepare('update doc_categories set name = ? where id = ?').run(catName, categoryId);
++sqlite.prepare('update wbs_nodes set deskripsi = ? where id = ?').run(name + ' (renamed)', leafId);
++let changes = planChangesOf(projectId)!;
++check('a renamed activity is offered as a rename', changes.renamed.some((r) => r.categoryId === categoryId));
++sqlite.prepare('update wbs_nodes set deskripsi = ?, linked_category_id = null where id = ?').run(name, leafId);
++changes = planChangesOf(projectId)!;
++// Projects is only the starting point: a discipline Document Control removed stays removed.
++check('an activity whose discipline Document Control removed is not offered back', !changes.added.some((a) => a.nodeId === leafId));
++sqlite.prepare("update audit_log set new_value = ? where id = 'verify-mode'")
++  .run(JSON.stringify({ follows: true, fromPlan: [categoryId], names: {} }));
++changes = planChangesOf(projectId)!;
++check('an activity new in Projects is offered as new', changes.added.some((a) => a.nodeId === leafId));
++check('a discipline that left the plan is offered, with its documents', changes.removed.some((r) => r.categoryId === categoryId && r.documents > 0));
++sqlite.prepare("delete from audit_log where id = 'verify-mode'").run();
++setLink(categoryId);
++
++// The mirror is the plan's own nesting less its top engineering heading:
++// what that heading holds is the EDL's main disciplines, deeper headings
++// follow with their children under them; nothing that holds other work.
++{
++  const nodes = orm.select().from(schema.wbsNodes).where(eq(schema.wbsNodes.projectId, projectId)).all();
++  const byId = new Map(nodes.map((n) => [n.id, n]));
++  const tree = planEngineeringTree(nodes);
++  const inTree = new Map(tree.map((t) => [t.node.id, t.parentId]));
++  const leavesUnder = (id: string): typeof nodes =>
++    nodes.filter((n) => n.parentId === id).flatMap((n) => (n.isLeaf ? [n] : leavesUnder(n.id)));
++  check('every engineering activity is mirrored', nodes.every((n) => !n.isLeaf || n.workKind !== 'engineering' || inTree.has(n.id)));
++  check('a mirrored heading holds only engineering', tree.every(({ node }) => node.isLeaf || leavesUnder(node.id).every((l) => l.workKind === 'engineering')));
++  check('nested exactly as the plan', tree.every(({ node, parentId }) =>
++    parentId === null ? !node.parentId || !inTree.has(node.parentId) : parentId === node.parentId));
++  const allEng = (n: (typeof nodes)[number]): boolean =>
++    n.isLeaf ? n.workKind === 'engineering' : leavesUnder(n.id).length > 0 && leavesUnder(n.id).every((l) => l.workKind === 'engineering');
++  const engHeadings = nodes.filter((n) => !n.isLeaf && allEng(n));
++  const isTop = (n: (typeof nodes)[number]) => { const p = n.parentId ? byId.get(n.parentId) : undefined; return !p || !allEng(p); };
++  check('a heading that also holds other work is not taken', nodes.every((n) => n.isLeaf || allEng(n) || !inTree.has(n.id)));
++  check('the top engineering heading is left out, what it holds is a main discipline', engHeadings.filter(isTop).every((h) =>
++    !inTree.has(h.id) && nodes.filter((c) => c.parentId === h.id && allEng(c)).every((c) => inTree.get(c.id) === null)));
++  check('deeper engineering headings follow nested', engHeadings.filter((h) => !isTop(h)).every((h) => inTree.has(h.id)));
++  const headings = tree.filter((t) => !t.node.isLeaf).length;
++  console.log(`      mirror: ${tree.length} rows, ${headings} headings, e.g. ${tree.filter((t) => !t.node.isLeaf).slice(0, 2).map((t) => byId.get(t.node.id)!.deskripsi).join(', ')}`);
++}
++
++// A discipline made from the plan starts empty: linked, it must change nothing.
++sqlite.prepare("insert into doc_categories (id, project_id, register, parent_id, code, name, sort_order) values ('verify-empty', ?, 'edl', null, 'VE', 'Verify empty', 999)").run(projectId);
++setLink('verify-empty');
++const empty = figures();
++check('an empty group keeps the typed figure', empty.every((w, i) => w.data === before[i].data));
++
++setLink(null);
++const back = figures();
++check('unlinking gives back every typed figure', back.every((w, i) => w.data === before[i].data));
++
++// One formula: the percent Document Control shows for a discipline (its
++// sub-disciplines' documents included) is the percent Data Overall reads, every week.
++{
++  const { getRegisterTree } = await import('../lib/register.ts');
++  type Node = { id: string; documents: number; actual: number; children: Node[] };
++  const flat = (ns: Node[]): Node[] => ns.flatMap((n) => [n, ...flat(n.children)]);
++  const weeks = (sqlite.prepare('select week_no w from weeks where project_id = ? order by week_no').all(projectId) as { w: number }[]).map((r) => r.w);
++  const cats = flat(getRegisterTree(projectId, 'edl', weeks.at(-1)!) as unknown as Node[]).filter((n) => n.documents > 0).map((n) => n.id);
++  const read = registerActualByWeek(projectId, cats);
++  let off = 0;
++  for (const w of weeks) {
++    for (const n of flat(getRegisterTree(projectId, 'edl', w) as unknown as Node[])) {
++      const r = read.get(n.id)?.get(w);
++      if (r !== undefined && Math.abs(r - n.actual) > 1e-6) off++;
++    }
++  }
++  check(`Document Control and Data Overall read the same percent (${cats.length} disciplines x ${weeks.length} weeks)`, off === 0);
++}
++
++console.log(failed === 0 ? `\nAll passed (${pick.categoryName}).` : `\n${failed} failed.`);
++process.exit(failed === 0 ? 0 : 1);

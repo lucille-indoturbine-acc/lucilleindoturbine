@@ -64,7 +64,12 @@ export default function WeekSelect({
   const router = useRouter();
   // Newest first, as the Daily Reports filter lists them, so every week list in the
   // app reads the same way up.
-  const weeks = useMemo(() => [...weeksAsGiven].sort((a, b) => b - a), [weeksAsGiven]);
+  // The week on screen is always listed: a list that arrived empty opened as a
+  // bare box with nothing to press (Document Control, 2 Dec 2026).
+  const weeks = useMemo(
+    () => [...new Set([...weeksAsGiven, selectedWeek])].filter((w) => w > 0).sort((a, b) => b - a),
+    [weeksAsGiven, selectedWeek],
+  );
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);

@@ -88,9 +88,19 @@ export default async function DocumentControlLayout({
  * project the visitor has open (see lib/projects.ts).
  */
 async function RegisterTabsForOpenProject({ week }: { week: number }) {
-  const projectId = (await getActiveProjectId()) ?? '';
-  const weeks = getRegisterWeeks(projectId).map((w) => w.weekNo);
+  // getOpenDb FIRST: it pulls a fresh snapshot and resolves the open project.
+  // Reading SQLite by `getActiveProjectId()` before it sometimes returned no
+  // weeks, and the picker opened as an empty box (2 Dec 2026). Same source as
+  // the weekly report's picker; the register read is only a fallback.
   const db = await getOpenDb();
+  let weeks = db.weeks.map((w) => w.week).sort((a, b) => a - b);
+  if (weeks.length === 0) {
+    weeks = getRegisterWeeks((await getActiveProjectId()) ?? '').map((w) => w.weekNo);
+  }
+  if (weeks.length === 0) {
+    const last = Math.max(week, currentWeekOf(db), 1);
+    weeks = Array.from({ length: last }, (_, i) => i + 1);
+  }
 
   return (
     <RegisterTabs

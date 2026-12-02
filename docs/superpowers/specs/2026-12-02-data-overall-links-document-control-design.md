@@ -103,3 +103,33 @@ parent of a set of documents: one activity is one Document Control group.
 - Exact copy and placement of the link control on both screens.
 - Whether to remember the pre-link method or reset to `lumpsum`.
 - Caching the per-week register figures if measurement says it is needed.
+
+## Revised the same day: the EDL follows the plan, and the latest change wins
+
+The first cut let either screen pick a group per activity. He rejected it: the
+plan is where engineering starts, so the choice is Document Control's and is
+made ONCE for the whole EDL.
+
+- **Setup › Disciplines**: "Follow the plan" or "Own disciplines". Following
+  mirrors the plan's engineering nested as in Projects: each Engineering
+  activity, and each heading whose activities are all Engineering, becomes a
+  discipline under its heading's discipline, each linked (`setEdlFollow`,
+  `planEngineeringTree`). A heading that also holds other work is not taken.
+  Moving a row in the plan is offered too ("moved under X"). Own unlinks every one; nothing is deleted.
+- **The plan changes later** (an activity added, renamed, no longer
+  engineering or gone): Document Control shows "The plan's engineering changed
+  in Projects" with Update / Later (`planChangesOf`, `applyPlanChanges`). A
+  discipline that left the plan is removed only while empty.
+- **Sub-disciplines** are Document Control's detail and count towards their
+  discipline; Data Overall only ever sees the discipline.
+- **Data Overall is not locked.** A linked activity's figure may still be typed
+  there. The LATEST CHANGE WINS, per week: a typed figure holds while that
+  week's documents give what they gave when it was typed; the next change in
+  Document Control takes the week back. Each side says so (a warn line on the
+  discipline in Document Control, a note in the activity's panel).
+- **Plan stays the plan's dates.** Only the actual follows the documents.
+- **No new table.** The mode (`edl_mode`) and each typed-over week
+  (`dc_override`, with the documents' figure at that moment) are rows in
+  `audit_log`, read latest-first.
+
+Proof: `scripts/verify-activity-link.ts` (15 checks).

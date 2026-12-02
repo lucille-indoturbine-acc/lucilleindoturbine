@@ -38,7 +38,7 @@ import { db as sqlite, schema } from './sqlite';
 import { parseSignature } from './signature';
 import { deriveWeights } from './weights';
 import { parseLinks } from './links';
-import { registerActualByWeek } from './register';
+import { linkOverrides, registerActualByWeek, stillOverrides } from './register';
 import type {
   ChangeLogEntry,
   Database,
@@ -146,6 +146,22 @@ export function buildProjectDashboardData(projectId: string): ProjectDashboardDa
     else msByNode.set(m.nodeId, [entry]);
   }
 
+  // Engineering that follows Document Control (2 Dec 2026): every week's
+  // figure is the EDL group's, counted from the documents' dates. A group
+  // with no documents yet counts nothing, so its activity keeps what was typed.
+  // Data Overall may still type over a week: the LATEST CHANGE WINS, so a
+  // typed figure holds while that week's documents give what they gave when it
+  // was typed, and the next change in Document Control takes the week back.
+  const fromRegister = registerActualByWeek(projectId, [
+    ...new Set(nodes.filter((n) => n.isLeaf && n.linkedCategoryId).map((n) => n.linkedCategoryId!)),
+  ]);
+  const overrides = linkOverrides(projectId);
+  const linkedTo = new Map(
+    nodes
+      .filter((n) => n.isLeaf && n.linkedCategoryId && fromRegister.has(n.linkedCategoryId))
+      .map((n) => [n.id, n.linkedCategoryId!])
+  );
+
   const wbsItems: WbsItem[] = nodes.map((n) => ({
     id: n.id,
     parentId: n.parentId,
@@ -157,7 +173,7 @@ export function buildProjectDashboardData(projectId: string): ProjectDashboardDa
     order: n.order,
     // A leaf that follows Document Control is read as a typed percent whose
     // figure is the register's (below); its own method stays stored, untouched.
-    progressMethod: n.linkedCategoryId ? 'lumpsum' : legacyMethod(n.progressMethod),
+    progressMethod: linkedTo.has(n.id) ? 'lumpsum' : legacyMethod(n.progressMethod),
     milestones: msByNode.get(n.id),
     // The answer to "what kind of work is this?". Written by
     // `setWorkKindSqlite` since the question existed and never read back here,
@@ -187,12 +203,6 @@ export function buildProjectDashboardData(projectId: string): ProjectDashboardDa
       return planWeeks ? { planWeeks } : {};
     })(),
   }));
-  // Engineering that follows Document Control (2 Dec 2026): every week's
-  // figure is the EDL group's, counted from the documents' dates.
-  const linkedTo = new Map(
-    nodes.filter((n) => n.isLeaf && n.linkedCategoryId).map((n) => [n.id, n.linkedCategoryId!])
-  );
-  const fromRegister = registerActualByWeek(projectId, [...new Set(linkedTo.values())]);
   const typedPlan = new Map(wbsItems.filter((w) => w.planWeeks).map((w) => [w.id, w.planWeeks!]));
 
   // Dates come from the ACTIVE baseline, like every other reader: the
@@ -333,8 +343,10 @@ export function buildProjectDashboardData(projectId: string): ProjectDashboardDa
       const freshMs = recordedMs?.get(node.id);
       if (freshMs !== undefined) carriedMs.set(node.id, freshMs);
       const linkedCat = linkedTo.get(node.id);
+      const docs = linkedCat ? fromRegister.get(linkedCat)?.get(w.weekNo) ?? 0 : 0;
+      const over = linkedCat ? overrides.get(node.id)?.get(w.weekNo) : undefined;
       const held = linkedCat
-        ? { pct: fromRegister.get(linkedCat)?.get(w.weekNo) ?? 0, qtyDone: null, source: undefined }
+        ? { pct: stillOverrides(over, docs) ? over!.typed : docs, qtyDone: null, source: undefined }
         : carried.get(node.id);
       const d = dates.get(node.id);
       // A week somebody planned by hand wins; every other week follows the dates.

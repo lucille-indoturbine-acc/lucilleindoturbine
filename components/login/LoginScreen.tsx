@@ -39,10 +39,9 @@ export function LoginScreen() {
           </div>
 
           <div className="animate-enter mt-8 flex min-h-0 flex-1 flex-col lg:mt-[4vh]">
-            <h1 className="text-[2rem] font-semibold leading-[1.05] tracking-[-0.035em] text-foreground sm:text-5xl xl:text-[3.75rem]">
-              Run projects effortlessly
-              <br />
-              <span className="text-primary">from your pocket.</span>
+            <h1 className="text-[2.5rem] font-semibold leading-[1.02] tracking-[-0.04em] text-foreground sm:text-6xl xl:text-[4.5rem]">
+              <span className="block">Run Projects</span>
+              <span className="block text-primary">from Your Pockets</span>
             </h1>
             <Showcase className="animate-enter stagger-2 mb-6 mt-10 hidden lg:block" />
           </div>

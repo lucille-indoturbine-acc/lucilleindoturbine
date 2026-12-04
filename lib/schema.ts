@@ -549,6 +549,8 @@ export const documents = sqliteTable('documents', {
   pic: text('pic'),
   status: text('status'),
   remarks: text('remarks'),
+  /** Where the document itself lives (a shared drive, the client's portal). http(s) only. */
+  link: text('link'),
   order: integer('sort_order').notNull().default(0),
 }, (t) => [
   index('documents_category_idx').on(t.categoryId),

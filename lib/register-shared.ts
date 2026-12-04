@@ -298,6 +298,22 @@ export function buildJourney(stages: DocumentStageDetail[]): DocumentLap[] {
 }
 
 
+/**
+ * A typed document link as stored: blank is null, a bare `drive.google.com/…`
+ * gets `https://`, and anything that is not http(s) is `false` — a stored
+ * `javascript:` link would run when the button is pressed.
+ */
+export function docLink(raw: string): string | null | false {
+  const t = raw.trim();
+  if (!t) return null;
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname.includes('.') ? u.href : false;
+  } catch {
+    return false;
+  }
+}
+
 /** A document as the working screen needs it — history included. */
 export interface DocumentCard {
   id: string;
@@ -309,6 +325,8 @@ export interface DocumentCard {
   kind: string | null;
   pic: string | null;
   remarks: string | null;
+  /** Where the document itself lives; every document needs one. */
+  link: string | null;
   percent: number;
   /** The furthest stage it has actually reached. */
   stage: DocStage | null;

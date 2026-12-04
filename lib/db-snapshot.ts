@@ -228,6 +228,7 @@ const EXPECTED_COLUMNS: Array<{ table: string; column: string; decl: string }> =
   { table: 'doc_stage_weights', column: 'rev_start', decl: 'text' },
   { table: 'doc_numbering', column: 'area', decl: 'text' },
   { table: 'doc_numbering', column: 'codes', decl: 'text' },
+  { table: 'documents', column: 'link', decl: 'text' },
 ];
 
 /**

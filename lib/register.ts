@@ -926,6 +926,7 @@ export function getRegisterCards(
           kind: d.kind,
           pic: d.pic,
           remarks: d.remarks,
+          link: d.link,
           percent: percentOf([d], loaded),
           stage: last?.stage ?? null,
           returnCode: open,

@@ -6,7 +6,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 
 import { beforeWrite, db, schema } from './sqlite';
 import { transmittalId, writeDocumentStatus, writeStage, writeTransmittal, type TransmittalInput } from './transmittal-write';
-import { STAGE_ORDER, baseOfAdded, isAddedStage, isStageKey, stageRank } from './register-shared';
+import { STAGE_ORDER, baseOfAdded, docLink, isAddedStage, isStageKey, stageRank } from './register-shared';
 import type { StatusWhere } from './register-status';
 import { isAddedCode, parseCodes } from './register-settings';
 import { writeDraft, type DraftGroup } from './register-seed';
@@ -247,6 +247,7 @@ export interface DocumentInput {
   revision?: string;
   pic?: string;
   remarks?: string;
+  link?: string;
 }
 
 /** Fix the document itself — its number and its title. */
@@ -273,6 +274,11 @@ export async function saveDocument(input: DocumentInput): Promise<ActionResult> 
     if (input.revision !== undefined) extra.revision = input.revision.trim() || null;
     if (input.pic !== undefined) extra.pic = input.pic.trim() || null;
     if (input.remarks !== undefined) extra.remarks = input.remarks.trim() || null;
+    if (input.link !== undefined) {
+      const link = docLink(input.link);
+      if (link === false) throw new Error('That is not a web link. Paste one that starts with https://');
+      extra.link = link;
+    }
     if (input.categoryId !== undefined && input.categoryId !== doc.categoryId) {
       const target = db.select().from(schema.docCategories)
         .where(and(

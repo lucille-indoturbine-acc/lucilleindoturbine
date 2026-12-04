@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { m } from 'framer-motion';
-import { Check, ChevronDown, ChevronUp, Clock, Pencil, Send, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Clock, ExternalLink, Pencil, Send, Trash2, X } from 'lucide-react';
 
 import { deleteDocument, saveDocument, saveStage, setDocumentStatus } from '@/lib/doc-actions';
 import type { StatusWhere } from '@/lib/register-status';
-import { REPLY_DAYS, baseOfAdded, type DocumentCard, type DocumentStageDetail } from '@/lib/register-shared';
+import { REPLY_DAYS, baseOfAdded, docLink, type DocumentCard, type DocumentStageDetail } from '@/lib/register-shared';
 import { codeLabel, codeTone, docRev, mainStagesOf, revAt, stageOf, type RegisterSettings } from '@/lib/register-settings';
 import type { DocStage, RegisterKind } from '@/lib/schema';
 import { cn } from '@/lib/utils';
@@ -131,7 +131,7 @@ export function DocumentSheet({
     });
   };
 
-  const saveDoc = (patch: Partial<{ docNo: string; title: string; kind: string; categoryId: string; revision: string; pic: string; remarks: string }>) =>
+  const saveDoc = (patch: Partial<{ docNo: string; title: string; kind: string; categoryId: string; revision: string; pic: string; remarks: string; link: string }>) =>
     run(() => saveDocument({
       projectId, register, documentId: doc.id,
       docNo: patch.docNo ?? doc.docNo ?? '', title: patch.title ?? doc.title,
@@ -421,6 +421,9 @@ export function DocumentSheet({
               </div>
             </div>
 
+            {/* Below the card, on its edges (his pick, 4 Dec 2026; inside the card it crowded Change status). */}
+            <LinkRow key={`ln-${doc.id}-${doc.link}`} value={doc.link ?? ''} onSave={(link) => saveDoc({ link })} />
+
             {/* History: newest first, every entry correctable in place. */}
             <div className="border-t border-border/70 pt-4">
               <div className="mb-3 flex items-center justify-between">
@@ -587,6 +590,89 @@ function PicRow({ value, onSave }: { value: string; onSave: (pic: string) => voi
           <Check className="h-4 w-4" strokeWidth={3} />
         </button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Where the document itself lives (4 Dec 2026). Always one button, "Access
+ * Document", with Edit on its right; no heading, which said "document" twice.
+ * Lucille's soft blue once a link is saved, grey while there is none, and
+ * pressing the grey one says so in red: every document needs its link. Edit
+ * opens the box; Enter or the tick saves, Esc or an unchanged box goes back.
+ */
+function LinkRow({ value, onSave }: { value: string; onSave: (link: string) => void }) {
+  const [shown, setShown] = useState(value);
+  const [editing, setEditing] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const [bad, setBad] = useState(false);
+  const cancelled = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  const commit = (raw: string) => {
+    if (cancelled.current) { cancelled.current = false; setBad(false); setEditing(false); return; }
+    const next = docLink(raw);
+    if (next === false) { setBad(true); return; }
+    setBad(false);
+    if ((next ?? '') !== shown) { setShown(next ?? ''); onSave(next ?? ''); }
+    setEditing(false);
+  };
+
+  const face = 'flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors duration-200 ease-ios';
+  const label = <><ExternalLink className="h-4 w-4 shrink-0" /><span className="truncate">Access Document</span></>;
+
+  if (editing) {
+    return (
+      <div className="shrink-0">
+        <div className="flex gap-2">
+          <input
+            ref={input}
+            autoFocus
+            defaultValue={shown}
+            type="url"
+            inputMode="url"
+            enterKeyHint="done"
+            placeholder="Paste the document link"
+            aria-label="Document link"
+            aria-invalid={bad ? true : undefined}
+            onChange={() => { if (bad) setBad(false); }}
+            onFocus={(e) => e.currentTarget.select()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+              if (e.key === 'Escape') { cancelled.current = true; e.currentTarget.blur(); }
+            }}
+            onBlur={(e) => commit(e.target.value)}
+            className={cn(field, 'h-11', bad && 'border-bad')}
+          />
+          {/* Pressing it blurs the field first, and the blur is what saves. */}
+          <button type="button" aria-label="Save document link" onClick={() => input.current?.blur()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+            <Check className="h-4 w-4" strokeWidth={3} />
+          </button>
+        </div>
+        {bad && <p className="mt-1.5 text-[13px] font-medium text-bad">That is not a web link. Paste one that starts with https://</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="shrink-0">
+      <div className="flex gap-2">
+        {shown ? (
+          <a href={shown} target="_blank" rel="noopener noreferrer" className={cn(face, 'bg-primary-soft text-primary hover:bg-primary/15')}>
+            {label}
+          </a>
+        ) : (
+          <button type="button" onClick={() => setMissing(true)} className={cn(face, 'bg-muted text-muted-foreground hover:bg-border/70')}>
+            {label}
+          </button>
+        )}
+        <button type="button" aria-label="Edit document link" onClick={() => { setMissing(false); setEditing(true); }} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary transition-colors duration-200 ease-ios hover:bg-primary/15">
+          <Pencil className="h-4 w-4" />
+        </button>
+      </div>
+      {missing && !shown && (
+        <p role="status" className="mt-1.5 animate-fade-in-up text-[13px] font-medium text-bad">No document link attached yet.</p>
+      )}
     </div>
   );
 }
